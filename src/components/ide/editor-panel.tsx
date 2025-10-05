@@ -2,8 +2,43 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Terminal } from "lucide-react";
 
-const NO_FILE_SELECTED = `// No file selected.
-// Please select a file from the explorer to see its content.`;
+const APP_TSX_CONTENT = `import { useState } from 'react'
+import reactLogo from './assets/react.svg'
+import viteLogo from '/vite.svg'
+import './App.css'
+import { Button } from '@/components/ui/button'
+
+function App() {
+  const [count, setCount] = useState(0)
+
+  return (
+    <>
+      <div>
+        <a href="https://vitejs.dev" target="_blank">
+          <img src={viteLogo} className="logo" alt="Vite logo" />
+        </a>
+        <a href="https://react.dev" target="_blank">
+          <img src={reactLogo} className="logo react" alt="React logo" />
+        </a>
+      </div>
+      <h1>Vite + React</h1>
+      <div className="card">
+        <Button onClick={() => setCount((count) => count + 1)}>
+          count is {count}
+        </Button>
+        <p>
+          Edit <code>src/App.tsx</code> and save to test HMR
+        </p>
+      </div>
+      <p className="read-the-docs">
+        Click on the Vite and React logos to learn more
+      </p>
+    </>
+  )
+}
+
+export default App
+`;
 
 
 export function EditorPanel() {
@@ -13,7 +48,7 @@ export function EditorPanel() {
         <div className="px-4 border-b">
             <TabsList className="bg-transparent p-0">
             <TabsTrigger value="editor" className="data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary">
-                Editor
+                App.tsx
             </TabsTrigger>
             <TabsTrigger value="terminal" className="data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary">
                 <Terminal className="h-4 w-4 mr-2"/>
@@ -24,12 +59,12 @@ export function EditorPanel() {
         <TabsContent value="editor" className="flex-1 overflow-hidden m-0">
           <div className="h-full flex font-code text-sm bg-card">
             <div className="h-full py-4 text-right text-muted-foreground/50 select-none">
-              {NO_FILE_SELECTED.split('\n').map((_, i) => (
+              {APP_TSX_CONTENT.split('\n').map((_, i) => (
                 <div key={i} className="px-4">{i + 1}</div>
               ))}
             </div>
             <ScrollArea className="h-full flex-1">
-              <pre className="p-4"><code className="text-foreground">{NO_FILE_SELECTED}</code></pre>
+              <pre className="p-4"><code className="text-foreground">{APP_TSX_CONTENT}</code></pre>
             </ScrollArea>
           </div>
         </TabsContent>

@@ -15,28 +15,18 @@ const FILE_STRUCTURE = [
     type: 'folder',
     children: [
       {
-        name: 'app',
+        name: 'assets',
         type: 'folder',
         children: [
-          { name: 'globals.css', type: 'file' },
-          { name: 'layout.tsx', type: 'file' },
-          { name: 'page.tsx', type: 'file' },
+          { name: 'react.svg', type: 'file' },
         ],
       },
       {
         name: 'components',
         type: 'folder',
         children: [
-          { name: 'ide', type: 'folder', children: [
-            { name: 'chat-panel.tsx', type: 'file' },
-            { name: 'editor-panel.tsx', type: 'file' },
-            { name: 'file-explorer.tsx', type: 'file' },
-            { name: 'header.tsx', type: 'file' },
-          ]},
           { name: 'ui', type: 'folder', children: [
             { name: 'button.tsx', type: 'file' },
-            { name: 'card.tsx', type: 'file' },
-            // ... other ui components
           ]}
         ],
       },
@@ -44,16 +34,23 @@ const FILE_STRUCTURE = [
         name: 'lib',
         type: 'folder',
         children: [
-            { name: 'constants.ts', type: 'file' },
             { name: 'utils.ts', type: 'file' },
         ],
       },
+      { name: 'App.css', type: 'file' },
+      { name: 'App.tsx', type: 'file' },
+      { name: 'index.css', type: 'file' },
+      { name: 'main.tsx', type: 'file' },
+      { name: 'vite-env.d.ts', type: 'file' },
     ],
   },
+  { name: 'index.html', type: 'file' },
   { name: 'package.json', type: 'file' },
-  { name: 'README.md', type: 'file' },
-  { name: 'next.config.ts', type: 'file' },
+  { name: 'postcss.config.js', type: 'file' },
+  { name: 'tailwind.config.js', type: 'file' },
   { name: 'tsconfig.json', type: 'file' },
+  { name: 'tsconfig.node.json', type: 'file' },
+  { name: 'vite.config.ts', type: 'file' },
 ];
 
 interface FileNode {
@@ -63,7 +60,7 @@ interface FileNode {
 }
 
 const FileTree = ({ node, level = 0 }: { node: FileNode, level?: number }) => {
-  const [isOpen, setIsOpen] = React.useState(node.name === 'src');
+  const [isOpen, setIsOpen] = React.useState(['src', 'components', 'lib', 'assets', 'ui'].includes(node.name));
 
   if (node.type === 'folder') {
     return (
