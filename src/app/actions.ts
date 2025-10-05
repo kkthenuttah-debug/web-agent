@@ -27,23 +27,12 @@ export async function continueConversation(
   files: FileNode[],
   updateThoughts: (thought: z.infer<typeof AgentThoughtSchema>) => void
 ) {
-  const {stream, response} = await performFileOperations(
+  const result = await performFileOperations(
     {
       instructions: prompt,
       fileTree: getFileTreeAsJson(files),
     },
     updateThoughts
   );
-
-  // Stream tool requests back to the client.
-  for await (const chunk of stream) {
-    if (chunk.type === 'toolRequest') {
-      // We are not executing the tool here, just passing the thought back.
-      // The tool execution within the flow handles the 'report' call.
-    }
-  }
-
-  // Once streaming is complete, return the final structured response.
-  const result = await response;
-  return result.output!;
+  return result;
 }

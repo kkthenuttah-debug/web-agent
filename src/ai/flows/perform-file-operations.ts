@@ -51,7 +51,7 @@ export async function performFileOperations(
   input: PerformFileOperationsInput,
   report: (thought: z.infer<typeof AgentThoughtSchema>) => void
 ) {
-  const {stream, response} = ai.generateStream({
+  const {stream, response} = await ai.generateStream({
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions.
 
 You will be given the user's instructions and a JSON object representing the current file tree, where keys are file paths and values are their contents.
@@ -94,5 +94,15 @@ Current Project Files:
     ],
   });
 
-  return {stream, response};
+  // Stream tool requests back to the client.
+  for await (const chunk of stream) {
+    if (chunk.type === 'toolRequest') {
+      // We are not executing the tool here, just passing the thought back.
+      // The tool execution within the flow handles the 'report' call.
+    }
+  }
+
+  // Once streaming is complete, return the final structured response.
+  const result = await response;
+  return result.output!;
 }
