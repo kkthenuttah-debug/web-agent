@@ -118,21 +118,45 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const report = (thought: {thought: string; action: string}) => {
-             const thoughtId = String(Date.now());
-             const newThoughtMessage = {
-                 id: thoughtId,
-                 type: 'thought' as const,
-                 ...thought,
-             };
-             setMessages(prev => [...prev, newThoughtMessage]);
+        const updateThoughts = (thought: {thought: string; action: string}) => {
+             setMessages(prev => {
+                const newThoughtMessage = {
+                    id: String(Date.now()),
+                    type: 'thought' as const,
+                    ...thought,
+                };
+                return [...prev, newThoughtMessage];
+             });
         };
 
-        const result = await continueConversation(input, files, report);
+        const result = await continueConversation(input, files, updateThoughts);
 
         // In a real app, you'd get the new file map from the backend.
-        // Here we'll just rebuild based on the mock structure for demo.
-        const newFileMap = VITE_PROJECT_STRUCTURE;
+        // For now, we simulate this by creating a new map and applying changes.
+        let newFileMap: Record<string, string> = {};
+        
+        // Convert current file tree to a map
+        const traverse = (nodes: FileNode[]) => {
+            nodes.forEach(node => {
+                if (node.type === 'file' && node.content) {
+                    newFileMap[node.path] = node.content;
+                }
+                if (node.children) {
+                    traverse(node.children);
+                }
+            });
+        };
+        traverse(files);
+        
+        result.operations.forEach(op => {
+            if (op.operation === 'create' || op.operation === 'update') {
+                newFileMap[op.path] = op.content!;
+            } else if (op.operation === 'delete') {
+                delete newFileMap[op.path];
+            }
+        });
+
+
         const newFileTree = buildFileTree(newFileMap);
 
         setFiles(newFileTree);
@@ -145,17 +169,21 @@ export function ChatPanel({
             text: summary,
         };
 
-        if (operations.length > 0) {
-            const actionSummaryMessage = {
-                id: String(Date.now()) + '-actions',
-                type: 'action_summary' as const,
-                summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-                operationCount: operations.length,
-            };
-            setMessages((prev: any[]) => [...prev, actionSummaryMessage, finalSummaryMessage]);
-        } else {
-            setMessages((prev: any[]) => [...prev, finalSummaryMessage]);
-        }
+        setMessages((prev: Message[]) => {
+            const newMessages = [...prev];
+            if (operations.length > 0) {
+                const actionSummaryMessage = {
+                    id: String(Date.now()) + '-actions',
+                    type: 'action_summary' as const,
+                    summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
+                    operationCount: operations.length,
+                };
+                newMessages.push(actionSummaryMessage);
+            }
+            newMessages.push(finalSummaryMessage);
+            return newMessages;
+        });
+
 
         let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
         let newOpenFiles = [...openFiles];
@@ -271,7 +299,7 @@ export function ChatPanel({
       <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
         <div className="space-y-6">
           {messages.map(renderMessage)}
-          {isGenerating && (
+          {isGenerating && !messages.some(m => m.type === 'thought') && (
             <div className="flex items-start gap-3 justify-start">
               <Avatar className="h-8 w-8">
                 <div className="h-full w-full flex items-center justify-center rounded-full bg-primary text-primary-foreground">

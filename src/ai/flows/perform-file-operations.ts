@@ -49,9 +49,7 @@ export type PerformFileOperationsOutput = z.infer<
 
 export async function performFileOperations(
   input: PerformFileOperationsInput,
-  // The 'report' function is typed as 'any' to avoid circular dependencies
-  // and because Genkit's streaming utilities are not yet fully typed for this pattern.
-  report: any
+  report: (thought: z.infer<typeof AgentThoughtSchema>) => void
 ) {
   const {stream, response} = ai.generateStream({
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions.
@@ -88,7 +86,7 @@ Current Project Files:
           input: {schema: AgentThoughtSchema},
         },
         async payload => {
-          // The 'report' function streams the thought back to the client.
+          // The 'report' function streams the thought back to the client via the server action.
           report(payload);
           return {success: true};
         }
@@ -96,17 +94,5 @@ Current Project Files:
     ],
   });
 
-  // Stream tool calls back to the client via the 'report' callback.
-  for await (const chunk of stream) {
-    if (chunk.type === 'toolRequest') {
-      const toolRequest = chunk.toolRequest;
-      if (toolRequest.name === 'agentThought') {
-        report(toolRequest.input);
-      }
-    }
-  }
-
-  // Once streaming is complete, return the final structured response.
-  const result = await response;
-  return result.output!;
+  return {stream, response};
 }
