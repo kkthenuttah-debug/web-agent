@@ -10,12 +10,8 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
 import { Bolt } from 'lucide-react';
 import { useActions } from 'ai/rsc';
+import { listFilesAction } from './actions';
 
-async function listFilesAction() {
-  'use server';
-  const { listFiles } = await import('@genkit-ai/next/lib/files');
-  return await listFiles();
-}
 
 // Helper to convert the flat file map from the server to the hierarchical FileNode structure.
 const buildFileTree = (files: Record<string, string>): FileNode[] => {
@@ -110,7 +106,7 @@ export default function Home() {
         const fallbackTree = buildFileTree(VITE_PROJECT_STRUCTURE);
         setFiles(fallbackTree);
         const mainFile = 'src/App.tsx';
-        if (VITE_PROJECT_STRUCTURE.find(f => f.path === mainFile)) {
+        if (VITE_PROJECT_STRUCTURE[mainFile as keyof typeof VITE_PROJECT_STRUCTURE]) {
             setOpenFiles([mainFile]);
             setActiveFile(mainFile);
         }

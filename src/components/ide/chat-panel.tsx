@@ -14,10 +14,10 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Avatar} from '@/components/ui/avatar';
-import {performFileOperations} from '@/ai/flows/perform-file-operations';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
 import { useActions } from 'ai/rsc';
+import { continueConversationAction, listFilesAction } from '@/app/actions';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -74,23 +74,6 @@ interface ChatPanelProps {
   buildFileTree: (files: Record<string, string>) => FileNode[];
 }
 
-// Helper to convert array of FileNode to a flat map for the AI
-const getFileTreeAsJson = (files: FileNode[]) => {
-  const fileMap: {[key: string]: string} = {};
-  const traverse = (nodes: FileNode[]) => {
-    nodes.forEach(node => {
-      if (node.type === 'file') {
-        fileMap[node.path] = node.content || '';
-      }
-      if (node.children) {
-        traverse(node.children);
-      }
-    });
-  };
-  traverse(files);
-  return fileMap;
-};
-
 // Helper to update the file tree from a flat map response from the server/AI
 const applyFileChanges = (
   newFileMap: Record<string, string>,
@@ -99,57 +82,6 @@ const applyFileChanges = (
   return buildFileTree(newFileMap);
 };
 
-async function continueConversationAction(prompt: string, files: FileNode[], setMessages: (fn: (prev: Message[]) => Message[]) => void) {
-  'use server';
-  
-  let lastThoughtTime = Date.now();
-  
-  const result = await performFileOperations(
-    {
-      instructions: prompt,
-      fileTree: getFileTreeAsJson(files),
-    },
-    // This is the 'report' function passed to the Genkit flow
-    (thought: {thought: string; action: string}) => {
-        const thoughtId = String(Date.now());
-        const newThoughtMessage: ThoughtMessage = {
-            id: thoughtId,
-            type: 'thought',
-            ...thought,
-        };
-        setMessages(prev => [...prev, newThoughtMessage]);
-        lastThoughtTime = Date.now();
-    }
-  );
-  
-  const { summary, operations } = result;
-
-  const finalSummaryMessage: FinalSummaryMessage = {
-    id: String(Date.now()),
-    type: 'final_summary',
-    text: summary,
-  };
-
-  if (operations.length > 0) {
-      const actionSummaryMessage: ActionSummaryMessage = {
-        id: String(Date.now()) + '-actions',
-        type: 'action_summary',
-        summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-        operationCount: operations.length
-      };
-       setMessages(prev => [...prev, actionSummaryMessage, finalSummaryMessage]);
-  } else {
-       setMessages(prev => [...prev, finalSummaryMessage]);
-  }
-  return result;
-}
-
-
-async function listFilesAction() {
-  'use server';
-  const { listFiles } = await import('@genkit-ai/next/lib/files');
-  return await listFiles();
-}
 
 export function ChatPanel({
   files,
