@@ -1,7 +1,10 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { MOCK_CODE, MOCK_TERMINAL_OUTPUT } from '@/lib/constants';
 import { Terminal } from "lucide-react";
+
+const NO_FILE_SELECTED = `// No file selected.
+// Please select a file from the explorer to see its content.`;
+
 
 export function EditorPanel() {
   return (
@@ -10,7 +13,7 @@ export function EditorPanel() {
         <div className="px-4 border-b">
             <TabsList className="bg-transparent p-0">
             <TabsTrigger value="editor" className="data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary">
-                index.tsx
+                Editor
             </TabsTrigger>
             <TabsTrigger value="terminal" className="data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary">
                 <Terminal className="h-4 w-4 mr-2"/>
@@ -21,12 +24,12 @@ export function EditorPanel() {
         <TabsContent value="editor" className="flex-1 overflow-hidden m-0">
           <div className="h-full flex font-code text-sm bg-card">
             <div className="h-full py-4 text-right text-muted-foreground/50 select-none">
-              {MOCK_CODE.split('\n').map((_, i) => (
+              {NO_FILE_SELECTED.split('\n').map((_, i) => (
                 <div key={i} className="px-4">{i + 1}</div>
               ))}
             </div>
             <ScrollArea className="h-full flex-1">
-              <pre className="p-4"><code className="text-foreground">{MOCK_CODE}</code></pre>
+              <pre className="p-4"><code className="text-foreground">{NO_FILE_SELECTED}</code></pre>
             </ScrollArea>
           </div>
         </TabsContent>
@@ -34,7 +37,7 @@ export function EditorPanel() {
           <ScrollArea className="h-full">
             <div className="bg-black text-white font-code text-sm p-4 h-full">
               <pre>
-                <code>{MOCK_TERMINAL_OUTPUT}</code>
+                <code>// Terminal not implemented yet.</code>
               </pre>
             </div>
           </ScrollArea>

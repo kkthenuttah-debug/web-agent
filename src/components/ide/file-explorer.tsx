@@ -3,9 +3,58 @@
 import { Folder, FileText, ChevronRight } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { MOCK_FILE_STRUCTURE } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import React from 'react';
+
+// This component will be rendered on the server and passed to the client.
+// In a real app, you'd fetch this from a server-side API.
+// For this prototype, we'll keep it static but you can imagine it being dynamic.
+const FILE_STRUCTURE = [
+  {
+    name: 'src',
+    type: 'folder',
+    children: [
+      {
+        name: 'app',
+        type: 'folder',
+        children: [
+          { name: 'globals.css', type: 'file' },
+          { name: 'layout.tsx', type: 'file' },
+          { name: 'page.tsx', type: 'file' },
+        ],
+      },
+      {
+        name: 'components',
+        type: 'folder',
+        children: [
+          { name: 'ide', type: 'folder', children: [
+            { name: 'chat-panel.tsx', type: 'file' },
+            { name: 'editor-panel.tsx', type: 'file' },
+            { name: 'file-explorer.tsx', type: 'file' },
+            { name: 'header.tsx', type: 'file' },
+          ]},
+          { name: 'ui', type: 'folder', children: [
+            { name: 'button.tsx', type: 'file' },
+            { name: 'card.tsx', type: 'file' },
+            // ... other ui components
+          ]}
+        ],
+      },
+      {
+        name: 'lib',
+        type: 'folder',
+        children: [
+            { name: 'constants.ts', type: 'file' },
+            { name: 'utils.ts', type: 'file' },
+        ],
+      },
+    ],
+  },
+  { name: 'package.json', type: 'file' },
+  { name: 'README.md', type: 'file' },
+  { name: 'next.config.ts', type: 'file' },
+  { name: 'tsconfig.json', type: 'file' },
+];
 
 interface FileNode {
   name: string;
@@ -59,7 +108,7 @@ export function FileExplorer() {
       </div>
       <ScrollArea className="h-[calc(100%-2.8rem)]">
         <div className="p-2">
-          {MOCK_FILE_STRUCTURE.map((node, index) => (
+          {FILE_STRUCTURE.map((node, index) => (
             <FileTree key={index} node={node} />
           ))}
         </div>
