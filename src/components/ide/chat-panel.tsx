@@ -16,7 +16,6 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
-import { useActions } from 'ai/rsc';
 import { continueConversation } from '@/app/actions';
 import { listServerFiles } from '@/app/file-actions';
 
@@ -93,75 +92,8 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
   
-  const { isGenerating, handleSubmit } = useActions({
-      actions: {
-        performFileOperations: continueConversation,
-      },
-      onFinish: async ({functionName, functionResult}) => {
-         if (functionName === 'performFileOperations') {
-            const newFileMap = await listServerFiles();
-            const newFileTree = applyFileChanges(newFileMap, buildFileTree);
-
-            setFiles(newFileTree);
-
-            const result = functionResult as { summary: string, operations: { path: string, operation: 'create' | 'update' | 'delete'}[] };
-            const { summary, operations } = result;
-
-            const finalSummaryMessage = {
-                id: String(Date.now()),
-                type: 'final_summary' as const,
-                text: summary,
-            };
-
-            if (operations.length > 0) {
-                const actionSummaryMessage = {
-                    id: String(Date.now()) + '-actions',
-                    type: 'action_summary' as const,
-                    summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-                    operationCount: operations.length,
-                };
-                setMessages((prev: any[]) => [...prev, actionSummaryMessage, finalSummaryMessage]);
-            } else {
-                setMessages((prev: any[]) => [...prev, finalSummaryMessage]);
-            }
-
-            let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
-            let newOpenFiles = [...openFiles];
-
-            operations.forEach(op => {
-                if((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
-                newOpenFiles.push(op.path);
-                } else if (op.operation === 'delete') {
-                newOpenFiles = newOpenFiles.filter(p => p !== op.path);
-                }
-            });
-            
-            setOpenFiles(newOpenFiles);
-            if (lastUpdatedFile) {
-                setActiveFile(lastUpdatedFile);
-            }
-        }
-      },
-      onData: (data) => {
-        if (typeof data === 'object' && data !== null && 'thought' in data && 'action' in data) {
-           const thought = data as { thought: string; action: string };
-           const thoughtId = String(Date.now());
-           const newThoughtMessage = {
-               id: thoughtId,
-               type: 'thought' as const,
-               ...thought,
-           };
-           setMessages(prev => [...prev, newThoughtMessage]);
-        }
-      },
-      onError: (error) => {
-        console.error("Error calling AI agent:", error);
-        const errorResponse: ErrorMessage = { id: String(Date.now()), type: 'error', text: "Sorry, I encountered an error. Please try again." };
-        setMessages(prev => [...prev, errorResponse]);
-      },
-  });
-
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -173,7 +105,7 @@ export function ChatPanel({
   }, [messages]);
 
 
-  const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const onFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if(input.trim()) {
       const newUserMessage: UserMessage = {
@@ -182,11 +114,70 @@ export function ChatPanel({
         text: input,
       };
       setMessages(prev => [...prev, newUserMessage]);
-
-      handleSubmit(e, {
-          args: [input, files]
-      });
       setInput('');
+      setIsGenerating(true);
+
+      try {
+        const report = (thought: {thought: string; action: string}) => {
+             const thoughtId = String(Date.now());
+             const newThoughtMessage = {
+                 id: thoughtId,
+                 type: 'thought' as const,
+                 ...thought,
+             };
+             setMessages(prev => [...prev, newThoughtMessage]);
+        };
+
+        const result = await continueConversation(input, files, report);
+
+        const newFileMap = await listServerFiles();
+        const newFileTree = buildFileTree(newFileMap);
+
+        setFiles(newFileTree);
+
+        const { summary, operations } = result;
+
+        const finalSummaryMessage = {
+            id: String(Date.now()),
+            type: 'final_summary' as const,
+            text: summary,
+        };
+
+        if (operations.length > 0) {
+            const actionSummaryMessage = {
+                id: String(Date.now()) + '-actions',
+                type: 'action_summary' as const,
+                summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
+                operationCount: operations.length,
+            };
+            setMessages((prev: any[]) => [...prev, actionSummaryMessage, finalSummaryMessage]);
+        } else {
+            setMessages((prev: any[]) => [...prev, finalSummaryMessage]);
+        }
+
+        let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
+        let newOpenFiles = [...openFiles];
+
+        operations.forEach(op => {
+            if((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
+            newOpenFiles.push(op.path);
+            } else if (op.operation === 'delete') {
+            newOpenFiles = newOpenFiles.filter(p => p !== op.path);
+            }
+        });
+        
+        setOpenFiles(newOpenFiles);
+        if (lastUpdatedFile) {
+            setActiveFile(lastUpdatedFile);
+        }
+
+      } catch (error) {
+        console.error("Error calling AI agent:", error);
+        const errorResponse: ErrorMessage = { id: String(Date.now()), type: 'error', text: "Sorry, I encountered an error. Please try again." };
+        setMessages(prev => [...prev, errorResponse]);
+      } finally {
+        setIsGenerating(false);
+      }
     }
   }
   
