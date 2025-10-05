@@ -17,6 +17,7 @@ import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
 import { continueConversation } from '@/app/actions';
+import { readStreamableValue } from 'ai/rsc';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -109,9 +110,9 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const stream = continueConversation(input, files);
+        const stream = await continueConversation(input, files);
 
-        for await (const chunk of stream) {
+        for await (const chunk of readStreamableValue(stream)) {
           if (chunk.type === 'thought') {
             setMessages(prev => {
               const newThoughtMessage: ThoughtMessage = {
