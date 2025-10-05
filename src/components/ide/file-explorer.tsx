@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Folder, FileText, ChevronRight } from 'lucide-react';
@@ -6,66 +7,31 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { cn } from '@/lib/utils';
 import React from 'react';
 
-// This component will be rendered on the server and passed to the client.
-// In a real app, you'd fetch this from a server-side API.
-// For this prototype, we'll keep it static but you can imagine it being dynamic.
-const FILE_STRUCTURE = [
-  {
-    name: 'src',
-    type: 'folder',
-    children: [
-      {
-        name: 'assets',
-        type: 'folder',
-        children: [
-          { name: 'react.svg', type: 'file' },
-        ],
-      },
-      {
-        name: 'components',
-        type: 'folder',
-        children: [
-          { name: 'ui', type: 'folder', children: [
-            { name: 'button.tsx', type: 'file' },
-          ]}
-        ],
-      },
-      {
-        name: 'lib',
-        type: 'folder',
-        children: [
-            { name: 'utils.ts', type: 'file' },
-        ],
-      },
-      { name: 'App.css', type: 'file' },
-      { name: 'App.tsx', type: 'file' },
-      { name: 'index.css', type: 'file' },
-      { name: 'main.tsx', type: 'file' },
-      { name: 'vite-env.d.ts', type: 'file' },
-    ],
-  },
-  { name: 'index.html', type: 'file' },
-  { name: 'package.json', type: 'file' },
-  { name: 'postcss.config.js', type: 'file' },
-  { name: 'tailwind.config.js', type: 'file' },
-  { name: 'tsconfig.json', type: 'file' },
-  { name: 'tsconfig.node.json', type: 'file' },
-  { name: 'vite.config.ts', type: 'file' },
-];
-
-interface FileNode {
+export interface FileNode {
   name: string;
   type: 'file' | 'folder';
+  path: string;
+  content?: string;
   children?: FileNode[];
 }
 
-const FileTree = ({ node, level = 0 }: { node: FileNode, level?: number }) => {
-  const [isOpen, setIsOpen] = React.useState(['src', 'components', 'lib', 'assets', 'ui'].includes(node.name));
+interface FileTreeProps {
+  node: FileNode;
+  onSelectFile: (path: string) => void;
+  activeFile: string | null;
+  level?: number;
+}
 
-  if (node.type === 'folder') {
+const FileTree: React.FC<FileTreeProps> = ({ node, onSelectFile, activeFile, level = 0 }) => {
+  const [isOpen, setIsOpen] = React.useState(level < 2); // Auto-expand first 2 levels
+
+  const isFolder = node.type === 'folder';
+  const isSelected = activeFile === node.path;
+
+  if (isFolder) {
     return (
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-        <CollapsibleTrigger className="w-full">
+        <CollapsibleTrigger className="w-full text-left">
           <div
             className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted"
             style={{ paddingLeft: `${level * 1 + 0.5}rem` }}
@@ -76,8 +42,8 @@ const FileTree = ({ node, level = 0 }: { node: FileNode, level?: number }) => {
           </div>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          {node.children?.map((child, index) => (
-            <FileTree key={index} node={child} level={level + 1} />
+          {node.children?.map((child) => (
+            <FileTree key={child.path} node={child} onSelectFile={onSelectFile} activeFile={activeFile} level={level + 1} />
           ))}
         </CollapsibleContent>
       </Collapsible>
@@ -86,18 +52,27 @@ const FileTree = ({ node, level = 0 }: { node: FileNode, level?: number }) => {
 
   return (
     <div
-      className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted"
+      className={cn(
+        "flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted cursor-pointer",
+        isSelected && "bg-accent text-accent-foreground"
+      )}
       style={{ paddingLeft: `${level * 1 + 0.5}rem` }}
+      onClick={() => onSelectFile(node.path)}
     >
-      <div className="w-4 h-4"></div> {/* Spacer */}
-      <FileText className="h-4 w-4 text-gray-500" />
-      <span>{node.name}</span>
+      <div className="w-4 h-4 flex-shrink-0" /> {/* Spacer for alignment with folder chevron */}
+      <FileText className="h-4 w-4 text-gray-500 flex-shrink-0" />
+      <span className="truncate">{node.name}</span>
     </div>
   );
 };
 
+interface FileExplorerProps {
+  files: FileNode[];
+  onSelectFile: (path: string) => void;
+  activeFile: string | null;
+}
 
-export function FileExplorer() {
+export function FileExplorer({ files, onSelectFile, activeFile }: FileExplorerProps) {
   return (
     <div className="h-full bg-card border-r">
       <div className="p-2 border-b">
@@ -105,8 +80,8 @@ export function FileExplorer() {
       </div>
       <ScrollArea className="h-[calc(100%-2.8rem)]">
         <div className="p-2">
-          {FILE_STRUCTURE.map((node, index) => (
-            <FileTree key={index} node={node} />
+          {files.map((node) => (
+            <FileTree key={node.path} node={node} onSelectFile={onSelectFile} activeFile={activeFile} />
           ))}
         </div>
       </ScrollArea>
