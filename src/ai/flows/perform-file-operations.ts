@@ -24,9 +24,9 @@ const FileOperationSchema = z.object({
 const PerformFileOperationsInputSchema = z.object({
   instructions: z.string().describe("The user's instructions for what to change."),
   fileTree: z
-    .record(z.string())
+    .string()
     .describe(
-      'A map of file paths to their content, representing the project structure.'
+      'A JSON string of a map of file paths to their content, representing the project structure.'
     ),
 });
 export type PerformFileOperationsInput = z.infer<
@@ -70,7 +70,7 @@ Instructions:
 
 Current Project Files:
 \`\`\`json
-{{{json fileTree}}}
+{{{fileTree}}}
 \`\`\`
 `,
     input: input,

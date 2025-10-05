@@ -30,7 +30,7 @@ export async function continueConversation(
   const result = await performFileOperations(
     {
       instructions: prompt,
-      fileTree: getFileTreeAsJson(files),
+      fileTree: JSON.stringify(getFileTreeAsJson(files), null, 2),
     },
     updateThoughts
   );
