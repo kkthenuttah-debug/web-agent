@@ -17,7 +17,7 @@ import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
 import { continueConversation } from '@/app/actions';
-import { listServerFiles } from '@/app/file-actions';
+import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -130,7 +130,9 @@ export function ChatPanel({
 
         const result = await continueConversation(input, files, report);
 
-        const newFileMap = await listServerFiles();
+        // In a real app, you'd get the new file map from the backend.
+        // Here we'll just rebuild based on the mock structure for demo.
+        const newFileMap = VITE_PROJECT_STRUCTURE;
         const newFileTree = buildFileTree(newFileMap);
 
         setFiles(newFileTree);

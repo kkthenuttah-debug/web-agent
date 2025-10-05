@@ -1,6 +1,4 @@
 
-import { FileNode } from '@/components/ide/file-explorer';
-
 const APP_TSX_CONTENT = `import { useState } from 'react'
 import reactLogo from './assets/react.svg'
 import viteLogo from '/vite.svg'
@@ -11,7 +9,7 @@ function App() {
   const [count, setCount] = useState(0)
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-background text-foreground">
       <div className="flex items-center gap-8 mb-8">
         <a href="https://vitejs.dev" target="_blank">
           <img src={viteLogo} className="h-24 w-24" alt="Vite logo" />
@@ -21,15 +19,15 @@ function App() {
         </a>
       </div>
       <h1 className="text-5xl font-bold mb-8">Vite + React</h1>
-      <div className="p-8 rounded-lg bg-gray-800">
+      <div className="p-8 rounded-lg bg-card border">
         <Button onClick={() => setCount((count) => count + 1)}>
           count is {count}
         </Button>
-        <p className="mt-4 text-gray-400">
+        <p className="mt-4 text-muted-foreground">
           Edit <code>src/App.tsx</code> and save to test HMR
         </p>
       </div>
-      <p className="mt-8 text-gray-500">
+      <p className="mt-8 text-muted-foreground/80">
         Click on the Vite and React logos to learn more
       </p>
     </div>
@@ -86,28 +84,78 @@ const APP_CSS_CONTENT = `#root {
 const INDEX_CSS_CONTENT = `@tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+ 
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+ 
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+ 
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+ 
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+ 
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+ 
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+ 
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+ 
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+ 
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+ 
+    --radius: 0.5rem;
+  }
+ 
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+ 
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+ 
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+ 
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+ 
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+ 
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+ 
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+ 
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+ 
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+  }
 }
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
+ 
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
 }
 `;
 
@@ -181,7 +229,8 @@ Button.displayName = "Button"
 export { Button, buttonVariants }
 `;
 
-const fileContents: Record<string, string> = {
+export const VITE_PROJECT_STRUCTURE: Record<string, string> = {
+  'public/vite.svg': `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><path fill="#41D1FF" d="M228.053 33.333a10.667 10.667 0 0 0-10.133-1.066l-85.334 29.867a10.667 10.667 0 0 0-8 10.027l-2.133 38.4a10.667 10.667 0 0 1-8.214 10.24l-42.666 12.8a10.667 10.667 0 0 0-7.894 9.92v2.133a10.667 10.667 0 0 0 6.4 9.494l74.666 37.333a10.667 10.667 0 0 0 8.96-1.067l85.334-42.667a10.667 10.667 0 0 0 6.4-9.493V43.307a10.667 10.667 0 0 0-4.266-8.96Zm-93.866 69.867l-2.134 38.4a10.667 10.667 0 0 1-8.213 10.24l-42.667 12.8a10.667 10.667 0 0 0-7.893 9.92v2.133a10.667 10.667 0 0 0 6.4 9.494l74.666 37.333a10.667 10.667 0 0 0 8.96-1.067l85.334-42.667a10.667 10.667 0 0 0 6.4-9.493v-58.027l-85.334 29.867a10.667 10.667 0 0 0-8.213 10.133Z" opacity=".5"/><path fill="#41D1FF" d="M228.053 33.333a10.667 10.667 0 0 0-10.133-1.066l-85.334 29.867a10.667 10.667 0 0 0-8 10.027l-2.133 38.4a10.667 10.667 0 0 1-8.214 10.24l-42.666 12.8a10.667 10.667 0 0 0-7.894 9.92v2.133a10.667 10.667 0 0 0 6.4 9.494l74.666 37.333a10.667 10.667 0 0 0 8.96-1.067l85.334-42.667a10.667 10.667 0 0 0 6.4-9.493V43.307a10.667 10.667 0 0 0-4.266-8.96Z"/><path fill="#FFD034" d="M117.333 133.333a10.667 10.667 0 0 0-10.133-1.066l-85.333 29.866a10.667 10.667 0 0 0-8 10.027l-2.134 38.4a10.667 10.667 0 0 1-8.213 10.24l-42.667 12.8a10.667 10.667 0 0 0-7.893 9.92v2.133a10.667 10.667 0 0 0 6.4 9.494l74.667 37.333a10.667 10.667 0 0 0 8.96-1.067l85.333-42.667a10.667 10.667 0 0 0 6.4-9.493v-91.093a10.667 10.667 0 0 0-4.267-8.96Z" transform="translate(58.667 -78.667)"/></svg>`,
   'src/assets/react.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-11.5 -10.23174 23 20.46348">
   <title>React Logo</title>
   <circle cx="0" cy="0" r="2.05" fill="#61DAFB"/>
@@ -204,8 +253,27 @@ export function cn(...inputs: ClassValue[]) {
   'src/index.css': INDEX_CSS_CONTENT,
   'src/main.tsx': MAIN_TSX_CONTENT,
   'src/vite-env.d.ts': '/// <reference types="vite/client" />',
+  '.eslintrc.cjs': `module.exports = {
+  root: true,
+  env: { browser: true, es2020: true },
+  extends: [
+    'eslint:recommended',
+    'plugin:@typescript-eslint/recommended',
+    'plugin:react-hooks/recommended',
+  ],
+  ignorePatterns: ['dist', '.eslintrc.cjs'],
+  parser: '@typescript-eslint/parser',
+  plugins: ['react-refresh'],
+  rules: {
+    'react-refresh/only-export-components': [
+      'warn',
+      { allowConstantExport: true },
+    ],
+  },
+}
+`,
   'index.html': `<!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
@@ -218,43 +286,6 @@ export function cn(...inputs: ClassValue[]) {
   </body>
 </html>
 `,
-  'package.json': `{
-  "name": "vite-react-typescript-starter",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "class-variance-authority": "^0.7.0",
-    "clsx": "^2.1.0",
-    "lucide-react": "^0.309.0",
-    "tailwind-merge": "^2.2.0",
-    "@radix-ui/react-slot": "^1.0.2"
-  },
-  "devDependencies": {
-    "@types/react": "^18.2.43",
-    "@types/react-dom": "^18.2.17",
-    "@typescript-eslint/eslint-plugin": "^6.14.0",
-    "@typescript-eslint/parser": "^6.14.0",
-    "@vitejs/plugin-react": "^4.2.1",
-    "eslint": "^8.55.0",
-    "eslint-plugin-react-hooks": "^4.6.0",
-    "eslint-plugin-react-refresh": "^0.4.5",
-    "typescript": "^5.2.2",
-    "vite": "^5.0.8",
-    "tailwindcss": "^3.4.1",
-    "postcss": "^8.4.33",
-    "autoprefixer": "^10.4.16"
-  }
-}
-`,
   'postcss.config.js': `export default {
   plugins: {
     tailwindcss: {},
@@ -262,16 +293,83 @@ export function cn(...inputs: ClassValue[]) {
   },
 }`,
   'tailwind.config.js': `/** @type {import('tailwindcss').Config} */
-export default {
+module.exports = {
+  darkMode: ["class"],
   content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
+    './pages/**/*.{ts,tsx}',
+    './components/**/*.{ts,tsx}',
+    './app/**/*.{ts,tsx}',
+    './src/**/*.{ts,tsx}',
   ],
+  prefix: "",
   theme: {
-    extend: {},
+    container: {
+      center: true,
+      padding: "2rem",
+      screens: {
+        "2xl": "1400px",
+      },
+    },
+    extend: {
+      colors: {
+        border: "hsl(var(--border))",
+        input: "hsl(var(--input))",
+        ring: "hsl(var(--ring))",
+        background: "hsl(var(--background))",
+        foreground: "hsl(var(--foreground))",
+        primary: {
+          DEFAULT: "hsl(var(--primary))",
+          foreground: "hsl(var(--primary-foreground))",
+        },
+        secondary: {
+          DEFAULT: "hsl(var(--secondary))",
+          foreground: "hsl(var(--secondary-foreground))",
+        },
+        destructive: {
+          DEFAULT: "hsl(var(--destructive))",
+          foreground: "hsl(var(--destructive-foreground))",
+        },
+        muted: {
+          DEFAULT: "hsl(var(--muted))",
+          foreground: "hsl(var(--muted-foreground))",
+        },
+        accent: {
+          DEFAULT: "hsl(var(--accent))",
+          foreground: "hsl(var(--accent-foreground))",
+        },
+        popover: {
+          DEFAULT: "hsl(var(--popover))",
+          foreground: "hsl(var(--popover-foreground))",
+        },
+        card: {
+          DEFAULT: "hsl(var(--card))",
+          foreground: "hsl(var(--card-foreground))",
+        },
+      },
+      borderRadius: {
+        lg: "var(--radius)",
+        md: "calc(var(--radius) - 2px)",
+        sm: "calc(var(--radius) - 4px)",
+      },
+      keyframes: {
+        "accordion-down": {
+          from: { height: "0" },
+          to: { height: "var(--radix-accordion-content-height)" },
+        },
+        "accordion-up": {
+          from: { height: "var(--radix-accordion-content-height)" },
+          to: { height: "0" },
+        },
+      },
+      animation: {
+        "accordion-down": "accordion-down 0.2s ease-out",
+        "accordion-up": "accordion-up 0.2s ease-out",
+      },
+    },
   },
-  plugins: [],
-}`,
+  plugins: [require("tailwindcss-animate")],
+}
+`,
   'tsconfig.json': `{
   "compilerOptions": {
     "target": "ES2020",
@@ -309,13 +407,12 @@ export default {
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "postcss.config.js", "tailwind.config.js"]
 }`,
-  'vite.config.ts': `import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import path from "path"
+  'vite.config.ts': `import path from "path"
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vite"
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -326,5 +423,3 @@ export default defineConfig({
 })
 `,
 };
-
-export const VITE_PROJECT_STRUCTURE: Record<string,string> = fileContents;

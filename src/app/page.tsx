@@ -9,7 +9,6 @@ import { ChatPanel } from '@/components/ide/chat-panel';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
 import { Bolt } from 'lucide-react';
-import { listServerFiles } from './file-actions';
 
 
 // Helper to convert the flat file map from the server to the hierarchical FileNode structure.
@@ -78,37 +77,22 @@ export default function Home() {
 
   // Fetch initial files on component mount
   useEffect(() => {
-    const fetchFiles = async () => {
+    const loadFiles = () => {
       try {
-        const serverFiles = await listServerFiles();
-        const fileTree = buildFileTree(serverFiles);
+        const fileTree = buildFileTree(VITE_PROJECT_STRUCTURE);
         setFiles(fileTree);
-        // Automatically open the main App file and set it as active
-        const mainFile = 'src/app/page.tsx';
-        if (serverFiles[mainFile] !== undefined) {
-           setOpenFiles([mainFile]);
-           setActiveFile(mainFile);
-        } else if (Object.keys(serverFiles).length > 0) {
-            const firstFile = Object.keys(serverFiles)[0];
-            setOpenFiles([firstFile]);
-            setActiveFile(firstFile);
-        }
-
-      } catch (error) {
-        console.error("Failed to fetch initial project files:", error);
-        // Fallback to Vite structure if server files are unavailable
-        const fallbackTree = buildFileTree(VITE_PROJECT_STRUCTURE);
-        setFiles(fallbackTree);
         const mainFile = 'src/App.tsx';
         if (VITE_PROJECT_STRUCTURE[mainFile as keyof typeof VITE_PROJECT_STRUCTURE]) {
             setOpenFiles([mainFile]);
             setActiveFile(mainFile);
         }
+      } catch (error) {
+        console.error("Failed to load project files:", error);
       } finally {
         setInitialFilesLoaded(true);
       }
     };
-    fetchFiles();
+    loadFiles();
   }, []);
 
 
