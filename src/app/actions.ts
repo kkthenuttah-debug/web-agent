@@ -3,7 +3,7 @@
 
 import { performFileOperations } from '@/ai/flows/perform-file-operations';
 import { FileNode } from '@/components/ide/file-explorer';
-import { listFiles } from '@genkit-ai/next/files';
+import { listFiles } from '@genkit-ai/next/lib/files';
 
 // Helper to convert array of FileNode to a flat map for the AI
 const getFileTreeAsJson = (files: FileNode[]) => {
