@@ -107,7 +107,7 @@ export function ChatPanel({
 
   const onFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if(input.trim()) {
+    if (input.trim()) {
       const newUserMessage: UserMessage = {
         id: String(Date.now()),
         type: 'user',
@@ -118,89 +118,94 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const updateThoughts = (thought: {thought: string; action: string}) => {
-             setMessages(prev => {
-                const newThoughtMessage = {
-                    id: String(Date.now()),
-                    type: 'thought' as const,
-                    ...thought,
-                };
-                return [...prev, newThoughtMessage];
-             });
-        };
+        const stream = continueConversation(input, files);
 
-        const result = await continueConversation(input, files, updateThoughts);
+        for await (const chunk of stream) {
+          if (chunk.type === 'thought') {
+            setMessages(prev => {
+              const newThoughtMessage: ThoughtMessage = {
+                id: String(Date.now()),
+                type: 'thought',
+                thought: chunk.data.thought,
+                action: chunk.data.action,
+              };
+              return [...prev, newThoughtMessage];
+            });
+          } else if (chunk.type === 'result') {
+            const result = chunk.data;
+            let newFileMap: Record<string, string> = {};
 
-        // In a real app, you'd get the new file map from the backend.
-        // For now, we simulate this by creating a new map and applying changes.
-        let newFileMap: Record<string, string> = {};
-        
-        // Convert current file tree to a map
-        const traverse = (nodes: FileNode[]) => {
-            nodes.forEach(node => {
+            const traverse = (nodes: FileNode[]) => {
+              nodes.forEach(node => {
                 if (node.type === 'file' && node.content) {
-                    newFileMap[node.path] = node.content;
+                  newFileMap[node.path] = node.content;
                 }
                 if (node.children) {
-                    traverse(node.children);
+                  traverse(node.children);
                 }
-            });
-        };
-        traverse(files);
-        
-        result.operations.forEach(op => {
-            if (op.operation === 'create' || op.operation === 'update') {
+              });
+            };
+            traverse(files);
+
+            result.operations.forEach(op => {
+              if (op.operation === 'create' || op.operation === 'update') {
                 newFileMap[op.path] = op.content!;
-            } else if (op.operation === 'delete') {
+              } else if (op.operation === 'delete') {
                 delete newFileMap[op.path];
-            }
-        });
+              }
+            });
 
+            const newFileTree = buildFileTree(newFileMap);
+            setFiles(newFileTree);
 
-        const newFileTree = buildFileTree(newFileMap);
+            const {summary, operations} = result;
 
-        setFiles(newFileTree);
+            const finalSummaryMessage: FinalSummaryMessage = {
+              id: String(Date.now()),
+              type: 'final_summary' as const,
+              text: summary,
+            };
 
-        const { summary, operations } = result;
-
-        const finalSummaryMessage = {
-            id: String(Date.now()),
-            type: 'final_summary' as const,
-            text: summary,
-        };
-
-        setMessages((prev: Message[]) => {
-            const newMessages = [...prev];
-            if (operations.length > 0) {
-                const actionSummaryMessage = {
-                    id: String(Date.now()) + '-actions',
-                    type: 'action_summary' as const,
-                    summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-                    operationCount: operations.length,
+            setMessages(prev => {
+              const newMessages = [...prev];
+              if (operations.length > 0) {
+                const actionSummaryMessage: ActionSummaryMessage = {
+                  id: String(Date.now()) + '-actions',
+                  type: 'action_summary' as const,
+                  summary: `${operations.length} edit${
+                    operations.length > 1 ? 's' : ''
+                  } made`,
+                  operationCount: operations.length,
                 };
                 newMessages.push(actionSummaryMessage);
+              }
+              newMessages.push(finalSummaryMessage);
+              return newMessages;
+            });
+
+            let lastUpdatedFile =
+              operations.length > 0
+                ? operations[operations.length - 1].path
+                : null;
+            let newOpenFiles = [...openFiles];
+
+            operations.forEach(op => {
+              if (
+                (op.operation === 'create' || op.operation === 'update') &&
+                !newOpenFiles.includes(op.path)
+              ) {
+                newOpenFiles.push(op.path);
+              } else if (op.operation === 'delete') {
+                newOpenFiles = newOpenFiles.filter(p => p !== op.path);
+              }
+            });
+
+            setOpenFiles(newOpenFiles);
+            if (lastUpdatedFile) {
+              setActiveFile(lastUpdatedFile);
             }
-            newMessages.push(finalSummaryMessage);
-            return newMessages;
-        });
-
-
-        let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
-        let newOpenFiles = [...openFiles];
-
-        operations.forEach(op => {
-            if((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
-            newOpenFiles.push(op.path);
-            } else if (op.operation === 'delete') {
-            newOpenFiles = newOpenFiles.filter(p => p !== op.path);
-            }
-        });
-        
-        setOpenFiles(newOpenFiles);
-        if (lastUpdatedFile) {
-            setActiveFile(lastUpdatedFile);
+          }
         }
-
       } catch (error) {
         console.error("Error calling AI agent:", error);
         const errorResponse: ErrorMessage = { id: String(Date.now()), type: 'error', text: "Sorry, I encountered an error. Please try again." };
@@ -209,7 +214,7 @@ export function ChatPanel({
         setIsGenerating(false);
       }
     }
-  }
+  };
   
   const renderMessage = (message: Message) => {
     switch (message.type) {

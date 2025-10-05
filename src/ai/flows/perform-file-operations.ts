@@ -47,11 +47,25 @@ export type PerformFileOperationsOutput = z.infer<
   typeof PerformFileOperationsOutputSchema
 >;
 
+// This is the tool the AI will use to report its thoughts.
+// The Server Action will intercept these tool calls and stream them to the client.
+const agentThoughtTool = ai.defineTool(
+  {
+    name: 'agentThought',
+    description:
+      'A tool for the agent to report its thought process and planned actions.',
+    input: {schema: AgentThoughtSchema},
+  },
+  async payload => {
+    // This is a placeholder. The actual logic is handled by the server action.
+    return {success: true};
+  }
+);
+
 export async function performFileOperations(
-  input: PerformFileOperationsInput,
-  report: (thought: z.infer<typeof AgentThoughtSchema>) => void
+  input: PerformFileOperationsInput
 ) {
-  const {stream, response} = await ai.generateStream({
+  return ai.generateStream({
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions.
 
 You will be given the user's instructions and a JSON object representing the current file tree, where keys are file paths and values are their contents.
@@ -77,32 +91,6 @@ Current Project Files:
     output: {
       schema: PerformFileOperationsOutputSchema,
     },
-    tools: [
-      ai.defineTool(
-        {
-          name: 'agentThought',
-          description:
-            'A tool for the agent to report its thought process and planned actions.',
-          input: {schema: AgentThoughtSchema},
-        },
-        async payload => {
-          // The 'report' function streams the thought back to the client via the server action.
-          report(payload);
-          return {success: true};
-        }
-      ),
-    ],
+    tools: [agentThoughtTool],
   });
-
-  // Stream tool requests back to the client.
-  for await (const chunk of stream) {
-    if (chunk.type === 'toolRequest') {
-      // We are not executing the tool here, just passing the thought back.
-      // The tool execution within the flow handles the 'report' call.
-    }
-  }
-
-  // Once streaming is complete, return the final structured response.
-  const result = await response;
-  return result.output!;
 }
