@@ -8,19 +8,16 @@ import {
   User,
   Lightbulb,
   FilePenLine,
-  Database,
   ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Avatar} from '@/components/ui/avatar';
-import {cn} from '@/lib/utils';
 import {performFileOperations} from '@/ai/flows/perform-file-operations';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
-import { useStreamableValue, useActions } from 'ai/rsc';
+import { useActions } from 'ai/rsc';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -39,7 +36,6 @@ interface ThoughtMessage extends BaseMessage {
   type: 'thought';
   thought: string;
   action: string;
-  startTime: number;
 }
 
 interface ActionSummaryMessage extends BaseMessage {
@@ -103,6 +99,58 @@ const applyFileChanges = (
   return buildFileTree(newFileMap);
 };
 
+async function continueConversationAction(prompt: string, files: FileNode[], setMessages: (fn: (prev: Message[]) => Message[]) => void) {
+  'use server';
+  
+  let lastThoughtTime = Date.now();
+  
+  const result = await performFileOperations(
+    {
+      instructions: prompt,
+      fileTree: getFileTreeAsJson(files),
+    },
+    // This is the 'report' function passed to the Genkit flow
+    (thought: {thought: string; action: string}) => {
+        const thoughtId = String(Date.now());
+        const newThoughtMessage: ThoughtMessage = {
+            id: thoughtId,
+            type: 'thought',
+            ...thought,
+        };
+        setMessages(prev => [...prev, newThoughtMessage]);
+        lastThoughtTime = Date.now();
+    }
+  );
+  
+  const { summary, operations } = result;
+
+  const finalSummaryMessage: FinalSummaryMessage = {
+    id: String(Date.now()),
+    type: 'final_summary',
+    text: summary,
+  };
+
+  if (operations.length > 0) {
+      const actionSummaryMessage: ActionSummaryMessage = {
+        id: String(Date.now()) + '-actions',
+        type: 'action_summary',
+        summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
+        operationCount: operations.length
+      };
+       setMessages(prev => [...prev, actionSummaryMessage, finalSummaryMessage]);
+  } else {
+       setMessages(prev => [...prev, finalSummaryMessage]);
+  }
+  return result;
+}
+
+
+async function listFilesAction() {
+  'use server';
+  const { listFiles } = await import('@genkit-ai/next/lib/files');
+  return await listFiles();
+}
+
 export function ChatPanel({
   files,
   setFiles,
@@ -113,82 +161,37 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
-  const { isGenerating, ui, handleSubmit } = useActions({
+  const { isGenerating, handleSubmit } = useActions({
       actions: {
-        continueConversation: async (
-          prompt: string
-        ): Promise<void> => {
-          const newUserMessage: UserMessage = {
-            id: String(Date.now()),
-            type: 'user',
-            text: prompt,
-          };
-          setMessages(prev => [...prev, newUserMessage]);
-          
-          let lastThoughtTime = Date.now();
-          
-          const result = await performFileOperations(
-            {
-              instructions: prompt,
-              fileTree: getFileTreeAsJson(files),
-            },
-            // This is the 'report' function passed to the Genkit flow
-            (thought: {thought: string; action: string}) => {
-                const thoughtId = String(Date.now());
-                const newThoughtMessage: ThoughtMessage = {
-                    id: thoughtId,
-                    type: 'thought',
-                    ...thought,
-                    startTime: lastThoughtTime,
-                };
-                setMessages(prev => [...prev, newThoughtMessage]);
-                lastThoughtTime = Date.now();
+        continueConversation: (prompt: string) => continueConversationAction(prompt, files, setMessages),
+        listFiles: listFilesAction
+      },
+      onFinish: async ({functionName, functionResult}) => {
+         if (functionName === 'continueConversation') {
+            const newFileMap = await listFilesAction();
+            const newFileTree = applyFileChanges(newFileMap, buildFileTree);
+
+            setFiles(newFileTree);
+
+            const result = functionResult as { summary: string, operations: { path: string, operation: 'create' | 'update' | 'delete'}[] };
+            const { operations } = result;
+
+            let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
+            let newOpenFiles = [...openFiles];
+
+            operations.forEach(op => {
+                if((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
+                newOpenFiles.push(op.path);
+                } else if (op.operation === 'delete') {
+                newOpenFiles = newOpenFiles.filter(p => p !== op.path);
+                }
+            });
+            
+            setOpenFiles(newOpenFiles);
+            if (lastUpdatedFile) {
+                setActiveFile(lastUpdatedFile);
             }
-          );
-          
-          const { summary, operations } = result;
-    
-          const finalSummaryMessage: FinalSummaryMessage = {
-            id: String(Date.now()),
-            type: 'final_summary',
-            text: summary,
-          };
-
-          if (operations.length > 0) {
-              const actionSummaryMessage: ActionSummaryMessage = {
-                id: String(Date.now()) + '-actions',
-                type: 'action_summary',
-                summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-                operationCount: operations.length
-              };
-               setMessages(prev => [...prev, actionSummaryMessage, finalSummaryMessage]);
-          } else {
-               setMessages(prev => [...prev, finalSummaryMessage]);
-          }
-
-          // Use listFiles from the Genkit Next.js helper to get the latest state
-          const { listFiles } = await import('@genkit-ai/next/files');
-          const newFileMap = await listFiles();
-          const newFileTree = applyFileChanges(newFileMap, buildFileTree);
-
-          setFiles(newFileTree);
-
-          let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
-          let newOpenFiles = [...openFiles];
-
-          operations.forEach(op => {
-            if((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
-              newOpenFiles.push(op.path);
-            } else if (op.operation === 'delete') {
-              newOpenFiles = newOpenFiles.filter(p => p !== op.path);
-            }
-          });
-          
-          setOpenFiles(newOpenFiles);
-          if (lastUpdatedFile) {
-            setActiveFile(lastUpdatedFile);
-          }
-        },
+        }
       },
       onError: (error) => {
         console.error("Error calling AI agent:", error);
@@ -211,8 +214,17 @@ export function ChatPanel({
   const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if(input.trim()) {
-      handleSubmit(undefined, {
-        "prompt": input
+      const newUserMessage: UserMessage = {
+        id: String(Date.now()),
+        type: 'user',
+        text: input,
+      };
+      setMessages(prev => [...prev, newUserMessage]);
+
+      handleSubmit(e, {
+        props: {
+            prompt: input
+        }
       });
       setInput('');
     }
@@ -234,15 +246,15 @@ export function ChatPanel({
             </div>
         );
       case 'thought':
-        const duration = ((Date.now() - message.startTime) / 1000).toFixed(1);
         return (
             <div key={message.id} className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
                 <div className="flex items-center gap-2">
                     <Lightbulb className="h-4 w-4" />
-                    <span>Thought for {duration} seconds</span>
+                    <span>Thinking...</span>
                 </div>
                  <div className="pl-6 ml-2 border-l border-border/50">
                     <p className="text-foreground">{message.thought}</p>
+                    <p className="text-xs">{message.action}</p>
                  </div>
             </div>
         );

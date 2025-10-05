@@ -8,7 +8,14 @@ import { EditorPanel } from '@/components/ide/editor-panel';
 import { ChatPanel } from '@/components/ide/chat-panel';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
-import { listFiles } from '@genkit-ai/next/files';
+import { Bolt } from 'lucide-react';
+import { useActions } from 'ai/rsc';
+
+async function listFilesAction() {
+  'use server';
+  const { listFiles } = await import('@genkit-ai/next/lib/files');
+  return await listFiles();
+}
 
 // Helper to convert the flat file map from the server to the hierarchical FileNode structure.
 const buildFileTree = (files: Record<string, string>): FileNode[] => {
@@ -72,6 +79,12 @@ export default function Home() {
   const [openFiles, setOpenFiles] = useState<string[]>([]);
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [initialFilesLoaded, setInitialFilesLoaded] = useState(false);
+  const { listFiles } = useActions({
+    actions: {
+      listFiles: listFilesAction,
+    }
+  });
+
 
   // Fetch initial files on component mount
   useEffect(() => {
@@ -81,23 +94,32 @@ export default function Home() {
         const fileTree = buildFileTree(serverFiles);
         setFiles(fileTree);
         // Automatically open the main App file and set it as active
-        const mainFile = 'src/App.tsx';
+        const mainFile = 'src/app/page.tsx';
         if (serverFiles[mainFile] !== undefined) {
            setOpenFiles([mainFile]);
            setActiveFile(mainFile);
+        } else if (Object.keys(serverFiles).length > 0) {
+            const firstFile = Object.keys(serverFiles)[0];
+            setOpenFiles([firstFile]);
+            setActiveFile(firstFile);
         }
+
       } catch (error) {
         console.error("Failed to fetch initial project files:", error);
         // Fallback to Vite structure if server files are unavailable
-        setFiles(VITE_PROJECT_STRUCTURE);
-        setOpenFiles(['src/App.tsx']);
-        setActiveFile('src/App.tsx');
+        const fallbackTree = buildFileTree(VITE_PROJECT_STRUCTURE);
+        setFiles(fallbackTree);
+        const mainFile = 'src/App.tsx';
+        if (VITE_PROJECT_STRUCTURE.find(f => f.path === mainFile)) {
+            setOpenFiles([mainFile]);
+            setActiveFile(mainFile);
+        }
       } finally {
         setInitialFilesLoaded(true);
       }
     };
     fetchFiles();
-  }, []);
+  }, [listFiles]);
 
 
   const getFileContent = (path: string): string | undefined => {

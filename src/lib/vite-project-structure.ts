@@ -5,7 +5,7 @@ const APP_TSX_CONTENT = `import { useState } from 'react'
 import reactLogo from './assets/react.svg'
 import viteLogo from '/vite.svg'
 import './App.css'
-import { Button } from '@/components/ui/button'
+import { Button } from './components/ui/button'
 
 function App() {
   const [count, setCount] = useState(0)
@@ -181,18 +181,8 @@ Button.displayName = "Button"
 export { Button, buttonVariants }
 `;
 
-export const VITE_PROJECT_STRUCTURE: FileNode[] = [
-  {
-    name: 'src',
-    type: 'folder',
-    path: 'src',
-    children: [
-      {
-        name: 'assets',
-        type: 'folder',
-        path: 'src/assets',
-        children: [
-          { name: 'react.svg', type: 'file', path: 'src/assets/react.svg', content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-11.5 -10.23174 23 20.46348">
+const fileContents: Record<string, string> = {
+  'src/assets/react.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-11.5 -10.23174 23 20.46348">
   <title>React Logo</title>
   <circle cx="0" cy="0" r="2.05" fill="#61DAFB"/>
   <g stroke="#61DAFB" stroke-width="1" fill="none">
@@ -200,41 +190,21 @@ export const VITE_PROJECT_STRUCTURE: FileNode[] = [
     <ellipse rx="11" ry="4.2" transform="rotate(60)"/>
     <ellipse rx="11" ry="4.2" transform="rotate(120)"/>
   </g>
-</svg>` },
-        ],
-      },
-      {
-        name: 'components',
-        type: 'folder',
-        path: 'src/components',
-        children: [
-          { name: 'ui', type: 'folder', path: 'src/components/ui', children: [
-            { name: 'button.tsx', type: 'file', path: 'src/components/ui/button.tsx', content: BUTTON_TSX_CONTENT },
-          ]}
-        ],
-      },
-      {
-        name: 'lib',
-        type: 'folder',
-        path: 'src/lib',
-        children: [
-            { name: 'utils.ts', type: 'file', path: 'src/lib/utils.ts', content: `import { type ClassValue, clsx } from "clsx"
+</svg>`,
+  'src/components/ui/button.tsx': BUTTON_TSX_CONTENT,
+  'src/lib/utils.ts': `import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
-` },
-        ],
-      },
-      { name: 'App.css', type: 'file', path: 'src/App.css', content: APP_CSS_CONTENT },
-      { name: 'App.tsx', type: 'file', path: 'src/App.tsx', content: APP_TSX_CONTENT },
-      { name: 'index.css', type: 'file', path: 'src/index.css', content: INDEX_CSS_CONTENT },
-      { name: 'main.tsx', type: 'file', path: 'src/main.tsx', content: MAIN_TSX_CONTENT },
-      { name: 'vite-env.d.ts', type: 'file', path: 'src/vite-env.d.ts', content: '/// <reference types="vite/client" />' },
-    ],
-  },
-  { name: 'index.html', type: 'file', path: 'index.html', content: `<!doctype html>
+`,
+  'src/App.css': APP_CSS_CONTENT,
+  'src/App.tsx': APP_TSX_CONTENT,
+  'src/index.css': INDEX_CSS_CONTENT,
+  'src/main.tsx': MAIN_TSX_CONTENT,
+  'src/vite-env.d.ts': '/// <reference types="vite/client" />',
+  'index.html': `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -247,8 +217,8 @@ export function cn(...inputs: ClassValue[]) {
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-` },
-  { name: 'package.json', type: 'file', path: 'package.json', content: `{
+`,
+  'package.json': `{
   "name": "vite-react-typescript-starter",
   "private": true,
   "version": "0.0.0",
@@ -284,14 +254,14 @@ export function cn(...inputs: ClassValue[]) {
     "autoprefixer": "^10.4.16"
   }
 }
-` },
-  { name: 'postcss.config.js', type: 'file', path: 'postcss.config.js', content: `export default {
+`,
+  'postcss.config.js': `export default {
   plugins: {
     tailwindcss: {},
     autoprefixer: {},
   },
-}` },
-  { name: 'tailwind.config.js', type: 'file', path: 'tailwind.config.js', content: `/** @type {import('tailwindcss').Config} */
+}`,
+  'tailwind.config.js': `/** @type {import('tailwindcss').Config} */
 export default {
   content: [
     "./index.html",
@@ -301,8 +271,8 @@ export default {
     extend: {},
   },
   plugins: [],
-}` },
-  { name: 'tsconfig.json', type: 'file', path: 'tsconfig.json', content: `{
+}`,
+  'tsconfig.json': `{
   "compilerOptions": {
     "target": "ES2020",
     "useDefineForClassFields": true,
@@ -330,8 +300,8 @@ export default {
   },
   "include": ["src"],
   "references": [{ "path": "./tsconfig.node.json" }]
-}` },
-  { name: 'tsconfig.node.json', type: 'file', path: 'tsconfig.node.json', content: `{
+}`,
+  'tsconfig.node.json': `{
   "compilerOptions": {
     "composite": true,
     "skipLibCheck": true,
@@ -340,8 +310,8 @@ export default {
     "allowSyntheticDefaultImports": true
   },
   "include": ["vite.config.ts"]
-}` },
-  { name: 'vite.config.ts', type: 'file', path: 'vite.config.ts', content: `import { defineConfig } from 'vite'
+}`,
+  'vite.config.ts': `import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from "path"
 
@@ -354,5 +324,7 @@ export default defineConfig({
     },
   },
 })
-` },
-];
+`,
+};
+
+export const VITE_PROJECT_STRUCTURE: Record<string,string> = fileContents;
