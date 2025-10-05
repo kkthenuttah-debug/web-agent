@@ -9,8 +9,7 @@ import { ChatPanel } from '@/components/ide/chat-panel';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
 import { Bolt } from 'lucide-react';
-import { useActions } from 'ai/rsc';
-import { listFilesAction } from './actions';
+import { listServerFiles } from './file-actions';
 
 
 // Helper to convert the flat file map from the server to the hierarchical FileNode structure.
@@ -75,18 +74,13 @@ export default function Home() {
   const [openFiles, setOpenFiles] = useState<string[]>([]);
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [initialFilesLoaded, setInitialFilesLoaded] = useState(false);
-  const { listFiles } = useActions({
-    actions: {
-      listFiles: listFilesAction,
-    }
-  });
-
+  
 
   // Fetch initial files on component mount
   useEffect(() => {
     const fetchFiles = async () => {
       try {
-        const serverFiles = await listFiles();
+        const serverFiles = await listServerFiles();
         const fileTree = buildFileTree(serverFiles);
         setFiles(fileTree);
         // Automatically open the main App file and set it as active
@@ -115,7 +109,7 @@ export default function Home() {
       }
     };
     fetchFiles();
-  }, [listFiles]);
+  }, []);
 
 
   const getFileContent = (path: string): string | undefined => {

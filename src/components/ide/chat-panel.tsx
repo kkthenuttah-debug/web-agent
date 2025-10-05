@@ -17,7 +17,8 @@ import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
 import { useActions } from 'ai/rsc';
-import { continueConversationAction, listFilesAction } from '@/app/actions';
+import { continueConversation } from '@/app/actions';
+import { listServerFiles } from '@/app/file-actions';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -82,7 +83,6 @@ const applyFileChanges = (
   return buildFileTree(newFileMap);
 };
 
-
 export function ChatPanel({
   files,
   setFiles,
@@ -93,20 +93,38 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
+  
   const { isGenerating, handleSubmit } = useActions({
       actions: {
-        continueConversation: (prompt: string) => continueConversationAction(prompt, files, setMessages),
-        listFiles: listFilesAction
+        performFileOperations: continueConversation,
       },
       onFinish: async ({functionName, functionResult}) => {
-         if (functionName === 'continueConversation') {
-            const newFileMap = await listFilesAction();
+         if (functionName === 'performFileOperations') {
+            const newFileMap = await listServerFiles();
             const newFileTree = applyFileChanges(newFileMap, buildFileTree);
 
             setFiles(newFileTree);
 
             const result = functionResult as { summary: string, operations: { path: string, operation: 'create' | 'update' | 'delete'}[] };
-            const { operations } = result;
+            const { summary, operations } = result;
+
+            const finalSummaryMessage = {
+                id: String(Date.now()),
+                type: 'final_summary' as const,
+                text: summary,
+            };
+
+            if (operations.length > 0) {
+                const actionSummaryMessage = {
+                    id: String(Date.now()) + '-actions',
+                    type: 'action_summary' as const,
+                    summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
+                    operationCount: operations.length,
+                };
+                setMessages((prev: any[]) => [...prev, actionSummaryMessage, finalSummaryMessage]);
+            } else {
+                setMessages((prev: any[]) => [...prev, finalSummaryMessage]);
+            }
 
             let lastUpdatedFile = operations.length > 0 ? operations[operations.length -1].path : null;
             let newOpenFiles = [...openFiles];
@@ -123,6 +141,18 @@ export function ChatPanel({
             if (lastUpdatedFile) {
                 setActiveFile(lastUpdatedFile);
             }
+        }
+      },
+      onData: (data) => {
+        if (typeof data === 'object' && data !== null && 'thought' in data && 'action' in data) {
+           const thought = data as { thought: string; action: string };
+           const thoughtId = String(Date.now());
+           const newThoughtMessage = {
+               id: thoughtId,
+               type: 'thought' as const,
+               ...thought,
+           };
+           setMessages(prev => [...prev, newThoughtMessage]);
         }
       },
       onError: (error) => {
@@ -154,9 +184,7 @@ export function ChatPanel({
       setMessages(prev => [...prev, newUserMessage]);
 
       handleSubmit(e, {
-        props: {
-            prompt: input
-        }
+          args: [input, files]
       });
       setInput('');
     }

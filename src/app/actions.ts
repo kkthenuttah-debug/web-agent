@@ -1,9 +1,7 @@
-
 'use server';
 
 import { performFileOperations } from '@/ai/flows/perform-file-operations';
 import { FileNode } from '@/components/ide/file-explorer';
-import { listFiles } from '@genkit-ai/next/lib/files';
 
 // Helper to convert array of FileNode to a flat map for the AI
 const getFileTreeAsJson = (files: FileNode[]) => {
@@ -22,53 +20,18 @@ const getFileTreeAsJson = (files: FileNode[]) => {
   return fileMap;
 };
 
-export async function listFilesAction() {
-  return await listFiles();
-}
-
-export async function continueConversationAction(
+export async function continueConversation(
     prompt: string,
     files: FileNode[],
-    setMessages: (fn: (prev: any[]) => any[]) => void
+    report: (thought: {thought: string; action: string}) => void
 ) {
-    let lastThoughtTime = Date.now();
-
     const result = await performFileOperations(
         {
         instructions: prompt,
         fileTree: getFileTreeAsJson(files),
         },
-        // This is the 'report' function passed to the Genkit flow
-        (thought: {thought: string; action: string}) => {
-            const thoughtId = String(Date.now());
-            const newThoughtMessage = {
-                id: thoughtId,
-                type: 'thought',
-                ...thought,
-            };
-            setMessages(prev => [...prev, newThoughtMessage]);
-            lastThoughtTime = Date.now();
-        }
+        report
     );
 
-    const { summary, operations } = result;
-
-    const finalSummaryMessage = {
-        id: String(Date.now()),
-        type: 'final_summary',
-        text: summary,
-    };
-
-    if (operations.length > 0) {
-        const actionSummaryMessage = {
-            id: String(Date.now()) + '-actions',
-            type: 'action_summary',
-            summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-            operationCount: operations.length,
-        };
-        setMessages((prev: any[]) => [...prev, actionSummaryMessage, finalSummaryMessage]);
-    } else {
-        setMessages((prev: any[]) => [...prev, finalSummaryMessage]);
-    }
     return result;
 }
