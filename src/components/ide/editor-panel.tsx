@@ -4,7 +4,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Terminal, X } from "lucide-react";
-import { Button } from "../ui/button";
 import { cn } from "@/lib/utils";
 
 interface EditorPanelProps {
@@ -31,17 +30,17 @@ export function EditorPanel({ openFiles, activeFile, onCloseFile, onSelectFile, 
                 className="relative data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary pr-8"
               >
                 {path.split('/').pop()}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-1/2 right-0 -translate-y-1/2 h-6 w-6 rounded-sm hover:bg-muted-foreground/20"
+                <div
+                  role="button"
+                  aria-label={`Close file ${path}`}
+                  className="absolute top-1/2 right-0 -translate-y-1/2 h-6 w-6 rounded-sm hover:bg-muted-foreground/20 flex items-center justify-center"
                   onClick={(e) => {
                     e.stopPropagation();
                     onCloseFile(path);
                   }}
                 >
                   <X className="h-4 w-4" />
-                </Button>
+                </div>
               </TabsTrigger>
             ))}
             <TabsTrigger value="terminal" className="data-[state=active]:bg-muted data-[state=active]:shadow-none rounded-t-md rounded-b-none border-b-2 border-transparent data-[state=active]:border-primary">
