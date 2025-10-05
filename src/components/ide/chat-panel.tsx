@@ -17,7 +17,6 @@ import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
 import { continueConversation } from '@/app/actions';
-import { VITE_PROJECT_STRUCTURE } from '@/lib/vite-project-structure';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -73,14 +72,6 @@ interface ChatPanelProps {
   setActiveFile: (path: string | null) => void;
   buildFileTree: (files: Record<string, string>) => FileNode[];
 }
-
-// Helper to update the file tree from a flat map response from the server/AI
-const applyFileChanges = (
-  newFileMap: Record<string, string>,
-  buildFileTree: (files: Record<string, string>) => FileNode[]
-): FileNode[] => {
-  return buildFileTree(newFileMap);
-};
 
 export function ChatPanel({
   files,
@@ -145,7 +136,11 @@ export function ChatPanel({
                 }
               });
             };
+            
+            const currentFiles: Record<string, string> = {};
             traverse(files);
+            Object.assign(newFileMap, currentFiles);
+
 
             result.operations.forEach(op => {
               if (op.operation === 'create' || op.operation === 'update') {
