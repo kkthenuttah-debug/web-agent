@@ -15,8 +15,11 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
-import { performFileOperations } from '@/ai/flows/perform-file-operations';
+import { continueConversation } from '@/app/actions';
 import { readStreamableValue } from 'ai/rsc';
+import { AgentThoughtSchema } from '@/ai/genkit';
+import { z } from 'zod';
+import { PerformFileOperationsOutput } from '@/ai/flows/perform-file-operations';
 
 // Define the different types of messages that can appear in the chat.
 type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
@@ -124,31 +127,29 @@ export function ChatPanel({
       setInput('');
       setIsGenerating(true);
 
+      let finalResult: PerformFileOperationsOutput | undefined;
+
       try {
-        const { stream, response } = await performFileOperations({
-            instructions: input,
-            fileTree: JSON.stringify(getFileTreeAsJson(files), null, 2),
-        });
+        const stream = await continueConversation(input, files);
 
-        for await (const chunk of stream) {
-            if (chunk.type === 'toolRequest') {
-                if (chunk.toolRequest.name === 'agentThought') {
-                    setMessages(prev => {
-                      const newThoughtMessage: ThoughtMessage = {
-                        id: String(Date.now()),
-                        type: 'thought',
-                        thought: chunk.toolRequest.input.thought,
-                        action: chunk.toolRequest.input.action,
-                      };
-                      return [...prev, newThoughtMessage];
-                    });
-                }
-            }
+        for await (const chunk of readStreamableValue(stream)) {
+          if (chunk.type === 'thought') {
+            const thoughtData = chunk.data as z.infer<typeof AgentThoughtSchema>;
+            setMessages(prev => {
+              const newThoughtMessage: ThoughtMessage = {
+                id: String(Date.now()),
+                type: 'thought',
+                thought: thoughtData.thought,
+                action: thoughtData.action,
+              };
+              return [...prev, newThoughtMessage];
+            });
+          } else if (chunk.type === 'result') {
+            finalResult = chunk.data as PerformFileOperationsOutput;
+          }
         }
-
-        const finalResponse = await response;
-        if (finalResponse.output) {
-            const result = finalResponse.output;
+        
+        if (finalResult) {
             let newFileMap: Record<string, string> = {};
 
             const getFileMap = (nodes: FileNode[]): Record<string, string> => {
@@ -167,7 +168,7 @@ export function ChatPanel({
             const currentFileMap = getFileMap(files);
             Object.assign(newFileMap, currentFileMap);
 
-            result.operations.forEach(op => {
+            finalResult.operations.forEach(op => {
               if (op.operation === 'create' || op.operation === 'update') {
                 newFileMap[op.path] = op.content!;
               } else if (op.operation === 'delete') {
@@ -178,7 +179,7 @@ export function ChatPanel({
             const newFileTree = buildFileTree(newFileMap);
             setFiles(newFileTree);
 
-            const {summary, operations} = result;
+            const {summary, operations} = finalResult;
 
             const finalSummaryMessage: FinalSummaryMessage = {
               id: String(Date.now()),
