@@ -1,4 +1,3 @@
-
 'use client';
 
 import {useState, useRef, useEffect} from 'react';
@@ -110,9 +109,9 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const stream = await continueConversation(input, files);
+        const streamable = continueConversation(input, files);
 
-        for await (const chunk of readStreamableValue(stream)) {
+        for await (const chunk of readStreamableValue(streamable.stream)) {
           if (chunk.type === 'thought') {
             setMessages(prev => {
               const newThoughtMessage: ThoughtMessage = {
@@ -127,21 +126,21 @@ export function ChatPanel({
             const result = chunk.data;
             let newFileMap: Record<string, string> = {};
 
-            const traverse = (nodes: FileNode[]) => {
+            const getFileMap = (nodes: FileNode[]): Record<string, string> => {
+              let map: Record<string, string> = {};
               nodes.forEach(node => {
                 if (node.type === 'file' && node.content) {
-                  newFileMap[node.path] = node.content;
+                  map[node.path] = node.content;
                 }
                 if (node.children) {
-                  traverse(node.children);
+                  map = { ...map, ...getFileMap(node.children) };
                 }
               });
+              return map;
             };
             
-            const currentFiles: Record<string, string> = {};
-            traverse(files);
-            Object.assign(newFileMap, currentFiles);
-
+            const currentFileMap = getFileMap(files);
+            Object.assign(newFileMap, currentFileMap);
 
             result.operations.forEach(op => {
               if (op.operation === 'create' || op.operation === 'update') {
@@ -342,5 +341,3 @@ export function ChatPanel({
     </div>
   );
 }
-
-    

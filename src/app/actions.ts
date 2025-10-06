@@ -20,7 +20,7 @@ const getFileTreeAsJson = (files: FileNode[]) => {
     return fileMap;
 };
 
-export async function continueConversation(prompt: string, files: FileNode[]) {
+export function continueConversation(prompt: string, files: FileNode[]) {
     const streamable = createStreamableValue();
 
     (async () => {
@@ -41,5 +41,5 @@ export async function continueConversation(prompt: string, files: FileNode[]) {
         streamable.done({type: 'result', data: finalResponse.output!});
     })();
 
-    return streamable.stream;
+    return streamable;
 }
