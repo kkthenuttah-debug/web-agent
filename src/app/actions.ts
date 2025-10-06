@@ -6,7 +6,7 @@ import {
   fileOperationSystemPrompt,
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
-import { generate, Message, part, role } from 'genkit';
+import { generate, Message, part, role, ToolRequestPart } from 'genkit';
 import * as s from 'node:fs/promises';
 import path from 'node:path';
 import { glob } from 'glob';
@@ -25,7 +25,7 @@ function toSafePath(p: string) {
   return full;
 }
 
-// Helper function to ensure directory exists before writing a file
+// Helper to ensure directory exists before writing a file
 async function ensureDirectoryExistence(filePath: string) {
   const dirname = path.dirname(filePath);
   try {
@@ -290,7 +290,7 @@ export async function continueConversation(prompt: string): Promise<Response> {
             },
           });
 
-          const toolRequests: any[] = [];
+          const toolRequests: ToolRequestPart[] = [];
           for await (const chunk of stream) {
             if (chunk.text) {
               send({ text: chunk.text });
@@ -303,24 +303,20 @@ export async function continueConversation(prompt: string): Promise<Response> {
               toolRequests.push(chunk.toolRequest);
             }
           }
-
+          
           const finalResponse = await response;
           const finalMessage = finalResponse.candidates[0].message;
 
-          // Add the model's message to history.
           if (finalMessage) {
             history.push(finalMessage);
           } else {
-             // Should not happen, but as a safeguard.
             throw new Error("Model returned an empty message.");
           }
 
           if (toolRequests.length === 0) {
-            // No tools to call, so we are done.
             break;
           }
 
-          // Execute tools and add responses to history.
           const toolResponses = [];
           for (const toolRequest of toolRequests) {
             const toolResult = await executeTool(
