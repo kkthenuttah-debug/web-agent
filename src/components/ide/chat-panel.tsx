@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
@@ -9,10 +8,9 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar } from '@/components/ui/avatar';
 import type { FileNode } from './file-explorer';
 import { continueConversation } from '@/app/actions';
-import { PerformFileOperationsOutput } from '@/ai/flows/perform-file-operations';
 
 // Define the different types of messages that can appear in the chat.
-type MessageType = 'user' | 'action_summary' | 'error' | 'final_summary';
+type MessageType = 'user' | 'bot' | 'error';
 
 interface BaseMessage {
   id: string;
@@ -24,10 +22,9 @@ interface UserMessage extends BaseMessage {
   text: string;
 }
 
-interface ActionSummaryMessage extends BaseMessage {
-  type: 'action_summary';
-  summary: string;
-  operationCount: number;
+interface BotMessage extends BaseMessage {
+  type: 'bot';
+  text: string;
 }
 
 interface ErrorMessage extends BaseMessage {
@@ -35,17 +32,12 @@ interface ErrorMessage extends BaseMessage {
   text: string;
 }
 
-interface FinalSummaryMessage extends BaseMessage {
-  type: 'final_summary';
-  text: string;
-}
-
-type Message = UserMessage | ActionSummaryMessage | ErrorMessage | FinalSummaryMessage;
+type Message = UserMessage | BotMessage | ErrorMessage;
 
 const initialMessages: Message[] = [
   {
     id: '0',
-    type: 'final_summary',
+    type: 'bot',
     text: "Hello! I'm Bolt, your AI web dev agent. I have full project context and can create, read, update, and delete files. What can we build today?",
   },
 ];
@@ -102,76 +94,32 @@ export function ChatPanel({
     if (!input.trim() || isGenerating) return;
 
     const userPrompt = input;
-    const newUserMessage: UserMessage = {
+    setIsGenerating(true);
+    setInput('');
+    
+    setMessages(prev => [...prev, {
       id: String(Date.now()),
       type: 'user',
       text: userPrompt,
-    };
-    setMessages(prev => [...prev, newUserMessage]);
-    setIsGenerating(true);
-    setInput('');
+    }]);
 
     try {
       const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      const finalResult = await continueConversation(userPrompt, fileTreeJson);
+      // The server action now handles all file modifications and returns only a summary.
+      // The file tree is not returned, so we don't update it on the client anymore.
+      // The IDE will be automatically updated by the backend tool calls.
+      const result = await continueConversation(userPrompt, fileTreeJson);
       
-      if (!finalResult) {
-        throw new Error("Received no response from the AI agent.");
+      if (!result || !result.summary) {
+        throw new Error("Received no summary from the AI agent.");
       }
 
-      let newFileMap: Record<string, string> = {};
-      const currentFileMap = getFileTreeAsJson(files);
-      Object.assign(newFileMap, currentFileMap);
-
-      finalResult.operations.forEach(op => {
-        if (op.operation === 'create' || op.operation === 'update') {
-          newFileMap[op.path] = op.content!;
-        } else if (op.operation === 'delete') {
-          delete newFileMap[op.path];
-        }
-      });
-
-      const newFileTree = buildFileTree(newFileMap);
-      setFiles(newFileTree);
-
-      const { summary, operations } = finalResult;
-
-      const finalSummaryMessage: FinalSummaryMessage = {
+      const botMessage: BotMessage = {
         id: String(Date.now()),
-        type: 'final_summary',
-        text: summary,
+        type: 'bot',
+        text: result.summary,
       };
-
-      setMessages(prev => {
-        const newMessages = [...prev];
-        if (operations.length > 0) {
-          const actionSummaryMessage: ActionSummaryMessage = {
-            id: String(Date.now()) + '-actions',
-            type: 'action_summary',
-            summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-            operationCount: operations.length,
-          };
-          newMessages.push(actionSummaryMessage);
-        }
-        newMessages.push(finalSummaryMessage);
-        return newMessages;
-      });
-
-      let lastUpdatedFile = operations.length > 0 ? operations[operations.length - 1].path : null;
-      let newOpenFiles = [...openFiles];
-
-      operations.forEach(op => {
-        if ((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
-          newOpenFiles.push(op.path);
-        } else if (op.operation === 'delete') {
-          newOpenFiles = newOpenFiles.filter(p => p !== op.path);
-        }
-      });
-
-      setOpenFiles(newOpenFiles);
-      if (lastUpdatedFile) {
-        setActiveFile(lastUpdatedFile);
-      }
+      setMessages(prev => [...prev, botMessage]);
 
     } catch (error) {
       console.error("Error calling AI agent:", error);
@@ -201,14 +149,7 @@ export function ChatPanel({
             </Avatar>
           </div>
         );
-      case 'action_summary':
-        return (
-          <div key={message.id} className="flex items-center gap-2 text-sm text-muted-foreground">
-             <FilePenLine className="h-4 w-4" />
-             <span>{message.summary}</span>
-          </div>
-        );
-      case 'final_summary':
+      case 'bot':
         return (
           <div key={message.id} className="flex items-start gap-3 justify-start">
             <Avatar className="h-8 w-8">
