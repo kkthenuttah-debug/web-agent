@@ -6,7 +6,7 @@ import {
   fileOperationSystemPrompt,
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
-import {generate, stream, part, Message, role} from 'genkit/ai';
+import {generate, Message, part, role} from 'genkit';
 import {z} from 'zod';
 import * as s from 'node:fs/promises';
 import path from 'node:path';
@@ -138,64 +138,59 @@ async function executeTool(
   }
 }
 
-export async function continueConversation(
-  prompt: string
-): Promise<Response> {
-
-  const userMessage = new Message(role.user, [part.text(prompt)]);
-  const history: Message[] = [
-    new Message(role.system, [part.text(fileOperationSystemPrompt)]),
-    userMessage,
-  ];
-
+export async function continueConversation(prompt: string): Promise<Response> {
   const processStream = async function* () {
-    const response = await generate({
-      model: ai.model,
-      history: history,
-      tools: fileOperationTools,
-      config: {
-        temperature: 0.2,
-        maxOutputTokens: 8192,
-      },
-      output: {
-        format: 'json',
-        schema: z.object({
-          summary: z.string(),
-        }),
-      },
-      stream: true,
-    });
+    let history: Message[] = [
+      new Message(role.system, [part.text(fileOperationSystemPrompt)]),
+      new Message(role.user, [part.text(prompt)]),
+    ];
 
+    while (true) {
+      const response = await generate({
+        model: ai.model,
+        history: history,
+        tools: fileOperationTools,
+        config: {
+          temperature: 0.2,
+          maxOutputTokens: 8192,
+        },
+        stream: true,
+      });
 
-    for await (const chunk of response.stream) {
-      if (chunk.text) {
-        yield JSON.stringify({text: chunk.text}) + '\n';
-      }
-      
-      if(chunk.toolRequest) {
+      let hadToolRequest = false;
+
+      for await (const chunk of response.stream) {
+        if (chunk.text) {
+          yield JSON.stringify({text: chunk.text}) + '\n';
+        }
+
+        if (chunk.toolRequest) {
+          hadToolRequest = true;
+          history.push(response.message);
           yield JSON.stringify({
             tool_code: chunk.toolRequest.name,
             tool_input: chunk.toolRequest.input,
           }) + '\n';
 
-          const toolResult = await executeTool(chunk.toolRequest.name, chunk.toolRequest.input);
+          const toolResult = await executeTool(
+            chunk.toolRequest.name,
+            chunk.toolRequest.input
+          );
           
-          // Send the tool's output back to the model and continue generation
-          const toolResponseStream = await response.send(part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref}));
-          for await (const toolChunk of toolResponseStream) {
-            if (toolChunk.text) {
-                yield JSON.stringify({text: toolChunk.text}) + '\n';
-            }
-          }
+          history.push(new Message(role.tool, [part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref})]));
+        }
+      }
+
+      if (!hadToolRequest) {
+        break; 
       }
     }
   };
 
-
   const iterator = processStream();
   const readableStream = new ReadableStream({
     async pull(controller) {
-      const { value, done } = await iterator.next();
+      const {value, done} = await iterator.next();
       if (done) {
         controller.close();
       } else {
