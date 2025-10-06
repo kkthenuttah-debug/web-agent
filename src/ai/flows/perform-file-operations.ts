@@ -10,7 +10,7 @@
  */
 
 import {ai, AgentThoughtSchema} from '@/ai/genkit';
-import {z} from 'genkit';
+import {z} from 'zod';
 
 const FileOperationSchema = z.object({
   operation: z.enum(['create', 'update', 'delete']),
@@ -78,6 +78,7 @@ Analyze the user's request and the existing code to determine the necessary file
 - For create/update, the 'content' field is required. For delete, it should be omitted.
 - Provide a concise, friendly summary of what you did for the user.
 - Use the 'agentThought' tool to report your reasoning and the actions you are about to take.
+- If you cannot determine any file modifications from the instructions, or if the instructions are unclear, return an empty list for the 'operations' field and provide a summary explaining why no changes were made.
 
 Instructions:
 {{{instructions}}}
