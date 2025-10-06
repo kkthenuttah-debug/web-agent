@@ -1,32 +1,18 @@
 'use server';
 
 import { performFileOperations } from '@/ai/flows/perform-file-operations';
-import type { FileNode } from '@/components/ide/file-explorer';
 import { createStreamableValue } from 'ai/rsc';
 
-const getFileTreeAsJson = (files: FileNode[]): Record<string, string> => {
-    const fileMap: {[key: string]: string} = {};
-    const traverse = (nodes: FileNode[]) => {
-      nodes.forEach(node => {
-        if (node.type === 'file') {
-          fileMap[node.path] = node.content || '';
-        }
-        if (node.children) {
-          traverse(node.children);
-        }
-      });
-    };
-    traverse(files);
-    return fileMap;
-};
-
-export async function continueConversation(prompt: string, files: FileNode[]) {
+// This function must be async to be a valid Server Action.
+export async function continueConversation(prompt: string, fileTreeJson: string) {
     const streamable = createStreamableValue();
 
+    // The AI generation process runs in the background.
+    // We don't await it here so we can return the streamable value immediately.
     (async () => {
         const {stream, response} = await performFileOperations({
             instructions: prompt,
-            fileTree: JSON.stringify(getFileTreeAsJson(files), null, 2),
+            fileTree: fileTreeJson,
         });
 
         for await (const chunk of stream) {
@@ -41,5 +27,6 @@ export async function continueConversation(prompt: string, files: FileNode[]) {
         streamable.done({type: 'result', data: finalResponse.output!});
     })();
 
-    return streamable.stream;
+    // The streamable value is returned to the client.
+    return streamable;
 }

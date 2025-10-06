@@ -130,9 +130,10 @@ export function ChatPanel({
       let finalResult: PerformFileOperationsOutput | undefined;
 
       try {
-        const stream = await continueConversation(input, files);
+        const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
+        const streamable = await continueConversation(input, fileTreeJson);
 
-        for await (const chunk of readStreamableValue(stream)) {
+        for await (const chunk of readStreamableValue(streamable.stream)) {
           if (chunk.type === 'thought') {
             const thoughtData = chunk.data as z.infer<typeof AgentThoughtSchema>;
             setMessages(prev => {
