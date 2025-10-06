@@ -7,7 +7,6 @@ import {
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
 import {generate, Message, part, role} from 'genkit';
-import {z} from 'zod';
 import * as s from 'node:fs/promises';
 import path from 'node:path';
 import {glob} from 'glob';
@@ -142,7 +141,7 @@ export async function continueConversation(prompt: string): Promise<Response> {
   const readableStream = new ReadableStream({
     async start(controller) {
       const encoder = new TextEncoder();
-      let history: Message[] = [
+      const history: Message[] = [
         new Message(role.system, [part.text(fileOperationSystemPrompt)]),
         new Message(role.user, [part.text(prompt)]),
       ];
@@ -159,6 +158,8 @@ export async function continueConversation(prompt: string): Promise<Response> {
             },
           });
 
+          const toolRequests: any[] = [];
+
           for await (const chunk of stream) {
             if (chunk.text) {
               controller.enqueue(encoder.encode(JSON.stringify({text: chunk.text}) + '\n'));
@@ -168,14 +169,12 @@ export async function continueConversation(prompt: string): Promise<Response> {
                 tool_code: chunk.toolRequest.name,
                 tool_input: chunk.toolRequest.input,
               }) + '\n'));
+              toolRequests.push(chunk.toolRequest);
             }
           }
 
           const finalResponse = await response;
-          const message = finalResponse.candidates[0].message;
-          history.push(message);
-
-          const toolRequests = message.content.filter(p => p.toolRequest);
+          history.push(finalResponse.candidates[0].message);
 
           if (toolRequests.length === 0) {
             break; // Exit loop if no more tools to call
@@ -183,13 +182,11 @@ export async function continueConversation(prompt: string): Promise<Response> {
 
           const toolResponses = [];
           for (const toolRequest of toolRequests) {
-            if (toolRequest.toolRequest) {
-               const toolResult = await executeTool(
-                toolRequest.toolRequest.name,
-                toolRequest.toolRequest.input
-              );
-              toolResponses.push(part.toolResponse(toolResult.output, { name: toolRequest.toolRequest.name, ref: toolRequest.toolRequest.ref}));
-            }
+            const toolResult = await executeTool(
+              toolRequest.name,
+              toolRequest.input
+            );
+            toolResponses.push(part.toolResponse(toolResult.output, {name: toolRequest.name, ref: toolRequest.ref}));
           }
 
           if (toolResponses.length > 0) {
