@@ -6,6 +6,7 @@ import {
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
 import {Stream, streamToGenerator} from 'genkit';
+import { z } from 'zod';
 
 export async function continueConversation(
   prompt: string,
