@@ -6,13 +6,12 @@ import {
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
 import {streamToGenerator} from 'genkit';
-import { z } from 'zod';
+import {z} from 'zod';
 
 export async function continueConversation(
   prompt: string,
   fileTreeJson: string
 ): Promise<ReadableStream<any>> {
-
   const fullPrompt = `${fileOperationSystemPrompt}
 
 Instructions:
@@ -24,7 +23,7 @@ ${fileTreeJson}
 \`\`\`
 `;
 
-  const llmStream = await ai.generateStream({
+  const {stream} = await ai.generateStream({
     prompt: fullPrompt,
     tools: fileOperationTools,
     output: {
@@ -59,5 +58,5 @@ ${fileTreeJson}
 
   // Pipe the AI's output through our transform logic.
   // The 'readable' side of the transformStream is what we return to the client.
-  return llmStream.pipeThrough(transformStream);
+  return stream.pipeThrough(transformStream);
 }
