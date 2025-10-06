@@ -4,7 +4,7 @@ import { performFileOperations } from '@/ai/flows/perform-file-operations';
 import type { FileNode } from '@/components/ide/file-explorer';
 import { createStreamableValue } from 'ai/rsc';
 
-const getFileTreeAsJson = (files: FileNode[]) => {
+const getFileTreeAsJson = (files: FileNode[]): Record<string, string> => {
     const fileMap: {[key: string]: string} = {};
     const traverse = (nodes: FileNode[]) => {
       nodes.forEach(node => {
@@ -20,7 +20,7 @@ const getFileTreeAsJson = (files: FileNode[]) => {
     return fileMap;
 };
 
-export function continueConversation(prompt: string, files: FileNode[]) {
+export async function continueConversation(prompt: string, files: FileNode[]) {
     const streamable = createStreamableValue();
 
     (async () => {

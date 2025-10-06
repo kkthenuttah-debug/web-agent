@@ -109,7 +109,7 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const streamable = continueConversation(input, files);
+        const streamable = await continueConversation(input, files);
 
         for await (const chunk of readStreamableValue(streamable.stream)) {
           if (chunk.type === 'thought') {
