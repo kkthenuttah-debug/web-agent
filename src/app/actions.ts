@@ -178,18 +178,22 @@ export async function continueConversation(prompt: string): Promise<Response> {
                 chunk.toolRequest.name,
                 chunk.toolRequest.input
               );
-              
+
+              // This is the crucial part: after executing a tool,
+              // we must add BOTH the request and the response to history
+              // for the next loop iteration.
               if (response.message) {
                  history.push(response.message);
                  history.push(new Message(role.tool, [part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref})]));
               }
             }
           }
+
+          if (response.message && !hadToolRequest) {
+             history.push(response.message);
+          }
           
           if (!hadToolRequest) {
-            if (response.message) {
-              history.push(response.message);
-            }
             break; 
           }
         }
