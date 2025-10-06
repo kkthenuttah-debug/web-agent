@@ -6,7 +6,6 @@ import {
   fileOperationSystemPrompt,
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
-import {streamToGenerator} from 'genkit';
 import {z} from 'zod';
 import * as s from 'node:fs/promises';
 import path from 'node:path';
@@ -29,7 +28,6 @@ async function executeTool(
   toolInput: any
 ): Promise<{output: any; filesUpdated?: string[]}> {
   console.log(`Executing tool: ${toolName}`, toolInput);
-  let filesUpdated: string[] | undefined;
 
   try {
     switch (toolName) {
@@ -45,8 +43,10 @@ async function executeTool(
           packageJsonPath,
           JSON.stringify(packageJson, null, 2)
         );
-        filesUpdated = ['package.json'];
-        return {output: `Added ${packageName} to dependencies.`};
+        return {
+          output: `Added ${packageName} to dependencies.`,
+          filesUpdated: ['package.json'],
+        };
       }
       case 'lov-search-files': {
         const {query, include_pattern, exclude_pattern} = toolInput;
@@ -58,9 +58,13 @@ async function executeTool(
         const results = [];
         const regex = new RegExp(query);
         for (const file of files) {
-          const content = await s.readFile(file, 'utf-8');
-          if (regex.test(content)) {
-            results.push(file);
+          try {
+            const content = await s.readFile(file, 'utf-8');
+            if (regex.test(content)) {
+              results.push(file);
+            }
+          } catch (e) {
+            // Ignore files that can't be read (e.g. directories included by mistake)
           }
         }
         return {output: `Found matches in: ${results.join(', ')}`};
@@ -70,13 +74,14 @@ async function executeTool(
         const fullPath = path.join(process.cwd(), file_path);
         await ensureDirectoryExistence(fullPath);
         await s.writeFile(fullPath, content);
-        filesUpdated = [file_path];
-        return {output: `File ${file_path} written successfully.`};
+        return {
+          output: `File ${file_path} written successfully.`,
+          filesUpdated: [file_path],
+        };
       }
       case 'lov-line-replace': {
         const {
           file_path,
-          search,
           first_replaced_line,
           last_replaced_line,
           replace,
@@ -90,34 +95,40 @@ async function executeTool(
           replace
         );
         await s.writeFile(fullPath, lines.join('\n'));
-        filesUpdated = [file_path];
         return {
           output: `Replaced lines in ${file_path} successfully.`,
+          filesUpdated: [file_path],
         };
       }
       case 'lov-view': {
-        const {file_path, lines} = toolInput;
+        const {file_path} = toolInput;
         const fullPath = path.join(process.cwd(), file_path);
-        const content = await s.readFile(fullPath, 'utf-8');
-        return {output: content};
+        try {
+          const content = await s.readFile(fullPath, 'utf-8');
+          return {output: content};
+        } catch (error: any) {
+          return { output: `Error reading file: ${error.message}` };
+        }
       }
       case 'lov-delete': {
         const {file_path} = toolInput;
         const fullPath = path.join(process.cwd(), file_path);
         await s.unlink(fullPath);
-        filesUpdated = [file_path];
-        return {output: `Deleted file ${file_path}.`};
+        return {
+          output: `Deleted file ${file_path}.`,
+          filesUpdated: [file_path],
+        };
       }
       case 'lov-list-files': {
         const files = await glob('**/*', {
-          ignore: ['node_modules/**', '.next/**'],
+          ignore: ['node_modules/**', '.next/**', 'public/**'],
           nodir: true,
           cwd: process.cwd(),
         });
         return {output: files.join('\n')};
       }
       default:
-        throw new Error(`Unknown tool: ${toolName}`);
+        return { output: `Unknown tool: ${toolName}` };
     }
   } catch (error: any) {
     return {
@@ -147,41 +158,40 @@ export async function continueConversation(
   });
 
   const encoder = new TextEncoder();
+  const transformStream = new ReadableStream({
+    async start(controller) {
+      for await (const chunk of stream) {
+        controller.enqueue(encoder.encode(JSON.stringify(chunk) + '\n'));
+        
+        if (chunk.toolRequest) {
+          const toolResult = await executeTool(
+            chunk.toolRequest.name,
+            chunk.toolRequest.input
+          );
 
-  const transformStream = new TransformStream({
-    async transform(chunk, controller) {
-      // Pass through the original chunk
-      controller.enqueue(encoder.encode(JSON.stringify(chunk) + '\n'));
+          // Stream the tool call details to the client UI
+          controller.enqueue(
+            encoder.encode(
+              JSON.stringify({
+                tool_code: chunk.toolRequest.name,
+                tool_input: chunk.toolRequest.input,
+              }) + '\n'
+            )
+          );
 
-      if (chunk.toolRequest) {
-        const toolResult = await executeTool(
-          chunk.toolRequest.name,
-          chunk.toolRequest.input
-        );
-        // Let the client know about the tool call
-        controller.enqueue(
-          encoder.encode(
-            JSON.stringify({
-              tool_code: chunk.toolRequest.name,
-              tool_input: chunk.toolRequest.input,
-            }) + '\n'
-          )
-        );
-
-        // Send the tool's output back to the model
-        controller.enqueue(
-          encoder.encode(
-            JSON.stringify({
-              toolResponse: {
-                ...chunk.toolRequest,
-                output: toolResult.output,
-              },
-            }) + '\n'
-          )
-        );
+          // Send the tool's output back to the model
+          const toolResponseChunk = {
+            toolResponse: {
+              ...chunk.toolRequest,
+              output: toolResult.output,
+            },
+          };
+          controller.enqueue(encoder.encode(JSON.stringify(toolResponseChunk) + '\n'));
+        }
       }
+      controller.close();
     },
   });
-  
-  return stream.pipeThrough(transformStream);
+
+  return transformStream;
 }
