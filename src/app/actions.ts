@@ -27,6 +27,6 @@ export async function continueConversation(prompt: string, fileTreeJson: string)
         streamable.done({type: 'result', data: finalResponse.output!});
     })();
 
-    // The streamable value is returned to the client.
-    return streamable;
+    // The streamable value's stream is returned to the client.
+    return streamable.stream;
 }
