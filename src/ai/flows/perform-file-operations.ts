@@ -1,5 +1,3 @@
-'use server';
-
 /**
  * @fileOverview This file defines the tools and the system prompt for the AI code generation agent.
  *
