@@ -96,31 +96,51 @@ export function ChatPanel({
     const userPrompt = input;
     setIsGenerating(true);
     setInput('');
-    
-    setMessages(prev => [...prev, {
+
+    const userMessage: UserMessage = {
       id: String(Date.now()),
       type: 'user',
       text: userPrompt,
-    }]);
+    };
+    setMessages(prev => [...prev, userMessage]);
+
+    const botMessage: BotMessage = {
+      id: String(Date.now() + 1),
+      type: 'bot',
+      text: '',
+    };
+    setMessages(prev => [...prev, botMessage]);
 
     try {
       const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      // The server action now handles all file modifications and returns only a summary.
-      // The file tree is not returned, so we don't update it on the client anymore.
-      // The IDE will be automatically updated by the backend tool calls.
-      const result = await continueConversation(userPrompt, fileTreeJson);
-      
-      if (!result || !result.summary) {
-        throw new Error("Received no summary from the AI agent.");
+      const responseStream = await continueConversation(userPrompt, fileTreeJson);
+      const reader = responseStream.getReader();
+      const decoder = new TextDecoder();
+      let accumulatedText = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        const decodedChunk = decoder.decode(value, { stream: true });
+        
+        // Handle streaming data which might be partial JSON
+        try {
+            const chunkData = JSON.parse(decodedChunk);
+            if (chunkData.text) {
+                accumulatedText += chunkData.text;
+                 setMessages(prev =>
+                  prev.map(msg =>
+                    msg.id === botMessage.id ? { ...msg, text: accumulatedText } : msg
+                  )
+                );
+            }
+        } catch (e) {
+            // This can happen if a chunk doesn't contain a full JSON object.
+            // We'll just wait for the next chunk to complete it.
+            console.warn("Could not parse stream chunk:", decodedChunk);
+        }
       }
-
-      const botMessage: BotMessage = {
-        id: String(Date.now()),
-        type: 'bot',
-        text: result.summary,
-      };
-      setMessages(prev => [...prev, botMessage]);
-
     } catch (error) {
       console.error("Error calling AI agent:", error);
       const errorResponse: ErrorMessage = {
@@ -128,11 +148,13 @@ export function ChatPanel({
         type: 'error',
         text: `Sorry, I encountered an error. ${error instanceof Error ? error.message : ''}`,
       };
-      setMessages(prev => [...prev, errorResponse]);
+      // Replace the empty bot message with the error
+      setMessages(prev => prev.map(msg => msg.id === botMessage.id ? errorResponse : msg));
     } finally {
       setIsGenerating(false);
     }
   };
+
 
   const renderMessage = (message: Message) => {
     switch (message.type) {
@@ -150,6 +172,26 @@ export function ChatPanel({
           </div>
         );
       case 'bot':
+        // Show loading skeleton only if the text is empty and we are generating
+        if (isGenerating && !message.text) {
+          return (
+             <div key={message.id} className="flex items-start gap-3 justify-start">
+              <Avatar className="h-8 w-8">
+                <div className="h-full w-full flex items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Bot className="h-5 w-5" />
+                </div>
+              </Avatar>
+              <div className="max-w-xs rounded-lg px-4 py-2 text-sm bg-muted">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce [animation-delay:-0.3s]"></div>
+                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce [animation-delay:-0.15s]"></div>
+                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce"></div>
+                </div>
+              </div>
+            </div>
+          )
+        }
+        if (!message.text) return null; // Don't render empty bot messages
         return (
           <div key={message.id} className="flex items-start gap-3 justify-start">
             <Avatar className="h-8 w-8">
@@ -187,22 +229,6 @@ export function ChatPanel({
       <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
         <div className="space-y-6">
           {messages.map(renderMessage)}
-          {isGenerating && (
-            <div className="flex items-start gap-3 justify-start">
-              <Avatar className="h-8 w-8">
-                <div className="h-full w-full flex items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <Bot className="h-5 w-5" />
-                </div>
-              </Avatar>
-              <div className="max-w-xs rounded-lg px-4 py-2 text-sm bg-muted">
-                <div className="flex items-center gap-2">
-                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce [animation-delay:-0.3s]"></div>
-                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce [animation-delay:-0.15s]"></div>
-                  <div className="h-2 w-2 bg-foreground rounded-full animate-bounce"></div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </ScrollArea>
       <div className="p-4 border-t">

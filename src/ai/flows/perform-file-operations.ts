@@ -115,7 +115,7 @@ const deleteFileTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const PerformFileOperationsInputSchema = z.object({
+export const PerformFileOperationsInputSchema = z.object({
   instructions: z
     .string()
     .describe("The user's instructions for what to change."),
@@ -129,7 +129,7 @@ export type PerformFileOperationsInput = z.infer<
   typeof PerformFileOperationsInputSchema
 >;
 
-const PerformFileOperationsOutputSchema = z.object({
+export const PerformFileOperationsOutputSchema = z.object({
   summary: z
     .string()
     .describe(
@@ -140,12 +140,11 @@ export type PerformFileOperationsOutput = z.infer<
   typeof PerformFileOperationsOutputSchema
 >;
 
-const performFileOperationsFlow = ai.defineFlow(
-  {
-    name: 'performFileOperationsFlow',
-    inputSchema: PerformFileOperationsInputSchema,
-    outputSchema: PerformFileOperationsOutputSchema,
-    prompt: `You are Lovable, an AI editor that creates and modifies web applications. You assist users by chatting with them and making changes to their code in real-time. You can upload images to the project, and you can use them in your responses. You can access the console logs of the application in order to debug and use them to help you make changes.
+export async function performFileOperations(
+  input: PerformFileOperationsInput
+) {
+  const stream = await ai.generateStream({
+      prompt: `You are Lovable, an AI editor that creates and modifies web applications. You assist users by chatting with them and making changes to their code in real-time. You can upload images to the project, and you can use them in your responses. You can access the console logs of the application in order to debug and use them to help you make changes.
 
 Interface Layout: On the left hand side of the interface, there's a chat window where users chat with you. On the right hand side, there's a live preview window (iframe) where users can see the changes being made to their application in real-time. When you make code changes, users will see the updates immediately in the preview window.
 
@@ -457,13 +456,16 @@ Since the codebase is a template, you should not assume they have set up anythin
 - Keep the explanations very, very short!
 
 Instructions:
-{{{instructions}}}
+${input.instructions}
 
 Current Project Files:
 \`\`\`json
-{{{fileTree}}}
+${input.fileTree}
 \`\`\`
 `,
+    output: {
+      schema: PerformFileOperationsOutputSchema,
+    },
     tools: [
       addDependencyTool,
       searchFilesTool,
@@ -472,18 +474,7 @@ Current Project Files:
       viewFileTool,
       deleteFileTool,
     ],
-  },
-  async (input) => {
-    // This is the implementation of the flow.
-    // It's a simple passthrough, as Genkit handles the tool orchestration.
-    return { summary: '' };
-  }
-);
+  });
 
-
-export async function performFileOperations(
-  input: PerformFileOperationsInput
-): Promise<PerformFileOperationsOutput> {
-  const result = await performFileOperationsFlow.run(input);
-  return result;
+  return {stream};
 }
