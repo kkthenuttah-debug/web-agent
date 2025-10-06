@@ -113,8 +113,20 @@ export function ChatPanel({
 
     try {
       const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      const responseStream = await continueConversation(userPrompt, fileTreeJson);
-      const reader = responseStream.getReader();
+      
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: userPrompt,
+          fileTreeJson: fileTreeJson,
+        }),
+      });
+
+      if (!response.body) {
+        throw new Error('Response body is null');
+      }
+
+      const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let accumulatedText = '';
 
@@ -124,21 +136,23 @@ export function ChatPanel({
 
         const decodedChunk = decoder.decode(value, { stream: true });
         
-        // Handle streaming data which might be partial JSON
-        try {
-            const chunkData = JSON.parse(decodedChunk);
-            if (chunkData.text) {
-                accumulatedText += chunkData.text;
-                 setMessages(prev =>
-                  prev.map(msg =>
-                    msg.id === botMessage.id ? { ...msg, text: accumulatedText } : msg
-                  )
-                );
-            }
-        } catch (e) {
-            // This can happen if a chunk doesn't contain a full JSON object.
-            // We'll just wait for the next chunk to complete it.
-            console.warn("Could not parse stream chunk:", decodedChunk);
+        // Split chunk by newline in case multiple JSON objects are sent together
+        const jsonLines = decodedChunk.split('\n').filter(line => line.trim() !== '');
+
+        for (const line of jsonLines) {
+          try {
+              const chunkData = JSON.parse(line);
+              if (chunkData.text) {
+                  accumulatedText += chunkData.text;
+                   setMessages(prev =>
+                    prev.map(msg =>
+                      msg.id === botMessage.id ? { ...msg, text: accumulatedText } : msg
+                    )
+                  );
+              }
+          } catch (e) {
+              console.warn("Could not parse stream line:", line);
+          }
         }
       }
     } catch (error) {
