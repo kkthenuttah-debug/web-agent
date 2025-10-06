@@ -52,8 +52,6 @@ export async function performFileOperations(
   input: PerformFileOperationsInput
 ) {
   return ai.generate({
-    // Use a more powerful model for this complex code generation task.
-    model: 'googleai/gemini-1.5-pro-latest',
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions.
 
 You will be given the user's instructions and a JSON object representing the current file tree, where keys are file paths and values are their contents.
