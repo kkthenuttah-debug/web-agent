@@ -143,8 +143,18 @@ export type PerformFileOperationsOutput = z.infer<
 export async function performFileOperations(
   input: PerformFileOperationsInput
 ): Promise<PerformFileOperationsOutput> {
-  const {output} = await ai.generate({
-    prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions by using the provided tools.
+  return performFileOperationsFlow(input);
+}
+
+const performFileOperationsFlow = ai.defineFlow(
+  {
+    name: 'performFileOperationsFlow',
+    inputSchema: PerformFileOperationsInputSchema,
+    outputSchema: PerformFileOperationsOutputSchema,
+  },
+  async (input) => {
+    const {output} = await ai.generate({
+      prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions by using the provided tools.
 
 You will be given the user's instructions and a JSON object representing the current file tree.
 
@@ -166,17 +176,18 @@ Current Project Files:
 ${input.fileTree}
 \`\`\`
 `,
-    output: {
-      schema: PerformFileOperationsOutputSchema,
-    },
-    tools: [
-      addDependencyTool,
-      searchFilesTool,
-      writeFileTool,
-      lineReplaceTool,
-      viewFileTool,
-      deleteFileTool,
-    ],
-  });
-  return output!;
-}
+      output: {
+        schema: PerformFileOperationsOutputSchema,
+      },
+      tools: [
+        addDependencyTool,
+        searchFilesTool,
+        writeFileTool,
+        lineReplaceTool,
+        viewFileTool,
+        deleteFileTool,
+      ],
+    });
+    return output!;
+  }
+);
