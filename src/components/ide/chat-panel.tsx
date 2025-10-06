@@ -135,8 +135,8 @@ export function ChatPanel({
         // The server action returns the streamable object.
         const streamable = await continueConversation(input, fileTreeJson);
 
-        // We read from the .stream property of the streamable object.
-        for await (const chunk of readStreamableValue(streamable.stream)) {
+        // We read from the streamable object.
+        for await (const chunk of readStreamableValue(streamable)) {
           if (chunk.type === 'thought') {
             const thoughtData = chunk.data as z.infer<typeof AgentThoughtSchema>;
             setMessages(prev => {
