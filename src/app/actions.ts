@@ -365,5 +365,3 @@ export async function continueConversation(prompt: string): Promise<Response> {
     },
   });
 }
-
-    
