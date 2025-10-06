@@ -2,8 +2,8 @@
 
 import { performFileOperations } from '@/ai/flows/perform-file-operations';
 import { createStreamableValue } from 'ai/rsc';
+import { AgentThoughtSchema } from '@/ai/genkit';
 
-// This function must be async to be a valid Server Action.
 export async function continueConversation(prompt: string, fileTreeJson: string) {
     const streamable = createStreamableValue();
 
@@ -18,15 +18,17 @@ export async function continueConversation(prompt: string, fileTreeJson: string)
         for await (const chunk of stream) {
             if (chunk.type === 'toolRequest') {
                 if (chunk.toolRequest.name === 'agentThought') {
+                    // We only stream the 'thought' data to the client.
                     streamable.update({type: 'thought', data: chunk.toolRequest.input});
                 }
             }
         }
 
         const finalResponse = await response;
+        // When the generation is complete, we send the final result.
         streamable.done({type: 'result', data: finalResponse.output!});
     })();
 
-    // The streamable value's stream is returned to the client.
-    return streamable.stream;
+    // The streamable value itself is returned to the client.
+    return streamable;
 }
