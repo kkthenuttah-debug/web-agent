@@ -157,44 +157,40 @@ export async function continueConversation(prompt: string): Promise<Response> {
               temperature: 0.2,
               maxOutputTokens: 8192,
             },
-            stream: true,
           });
 
-          let hadToolRequest = false;
+          const message = response.candidates[0].message;
+          history.push(message);
 
-          for await (const chunk of response.stream) {
-            if (chunk.text) {
-              controller.enqueue(encoder.encode(JSON.stringify({text: chunk.text}) + '\n'));
+          const toolRequests = message.content.filter(p => p.toolRequest);
+          
+          if (toolRequests.length === 0) {
+            const textContent = message.content.find(p => p.text);
+            if (textContent?.text) {
+              controller.enqueue(encoder.encode(JSON.stringify({text: textContent.text}) + '\n'));
             }
+            break; 
+          }
 
-            if (chunk.toolRequest) {
-              hadToolRequest = true;
-               controller.enqueue(encoder.encode(JSON.stringify({
-                tool_code: chunk.toolRequest.name,
-                tool_input: chunk.toolRequest.input,
+          const toolResponses = [];
+          for (const toolRequest of toolRequests) {
+            if (toolRequest.toolRequest) {
+              controller.enqueue(encoder.encode(JSON.stringify({
+                tool_code: toolRequest.toolRequest.name,
+                tool_input: toolRequest.toolRequest.input,
               }) + '\n'));
 
               const toolResult = await executeTool(
-                chunk.toolRequest.name,
-                chunk.toolRequest.input
+                toolRequest.toolRequest.name,
+                toolRequest.toolRequest.input
               );
 
-              // This is the crucial part: after executing a tool,
-              // we must add BOTH the request and the response to history
-              // for the next loop iteration.
-              if (response.message) {
-                 history.push(response.message);
-                 history.push(new Message(role.tool, [part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref})]));
-              }
+              toolResponses.push(part.toolResponse(toolResult.output, { name: toolRequest.toolRequest.name, ref: toolRequest.toolRequest.ref}));
             }
           }
 
-          if (response.message && !hadToolRequest) {
-             history.push(response.message);
-          }
-          
-          if (!hadToolRequest) {
-            break; 
+          if (toolResponses.length > 0) {
+             history.push(new Message(role.tool, toolResponses));
           }
         }
       } catch (e: any) {
