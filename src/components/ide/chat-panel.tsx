@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
@@ -109,10 +110,11 @@ export function ChatPanel({
     e.preventDefault();
     if (!input.trim() || isGenerating) return;
 
+    const userPrompt = input;
     const newUserMessage: UserMessage = {
       id: String(Date.now()),
       type: 'user',
-      text: input,
+      text: userPrompt,
     };
     setMessages(prev => [...prev, newUserMessage]);
     setInput('');
@@ -120,7 +122,7 @@ export function ChatPanel({
 
     try {
       const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      const responseStream = await continueConversation(input, fileTreeJson);
+      const responseStream = await continueConversation(userPrompt, fileTreeJson);
       
       const reader = responseStream.getReader();
       const decoder = new TextDecoder();
@@ -359,3 +361,5 @@ export function ChatPanel({
     </div>
   );
 }
+
+    
