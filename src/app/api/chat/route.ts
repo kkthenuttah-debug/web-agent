@@ -9,15 +9,13 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-        const stream = await continueConversation(prompt);
-        return new Response(stream, {
-            headers: {
-                'Content-Type': 'application/json',
-                'Cache-Control': 'no-cache',
-            },
-        });
+        // continueConversation already returns a Response object with a stream.
+        // We just need to return it directly.
+        return await continueConversation(prompt);
     } catch (error) {
         console.error('Error in chat API:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        // Ensure we still return a proper JSON error response.
+        const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
+        return NextResponse.json({ error: `Internal server error: ${errorMessage}` }, { status: 500 });
     }
 }
