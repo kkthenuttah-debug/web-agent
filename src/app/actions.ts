@@ -149,7 +149,7 @@ export async function continueConversation(prompt: string): Promise<Response> {
 
       try {
         while (true) {
-          const response = await generate({
+          const {stream, response} = generate({
             model: ai.model,
             history: history,
             tools: fileOperationTools,
@@ -159,32 +159,35 @@ export async function continueConversation(prompt: string): Promise<Response> {
             },
           });
 
-          const message = response.candidates[0].message;
+          for await (const chunk of stream) {
+            if (chunk.text) {
+              controller.enqueue(encoder.encode(JSON.stringify({text: chunk.text}) + '\n'));
+            }
+            if (chunk.toolRequest) {
+               controller.enqueue(encoder.encode(JSON.stringify({
+                tool_code: chunk.toolRequest.name,
+                tool_input: chunk.toolRequest.input,
+              }) + '\n'));
+            }
+          }
+
+          const finalResponse = await response;
+          const message = finalResponse.candidates[0].message;
           history.push(message);
 
           const toolRequests = message.content.filter(p => p.toolRequest);
-          
+
           if (toolRequests.length === 0) {
-            const textContent = message.content.find(p => p.text);
-            if (textContent?.text) {
-              controller.enqueue(encoder.encode(JSON.stringify({text: textContent.text}) + '\n'));
-            }
-            break; 
+            break; // Exit loop if no more tools to call
           }
 
           const toolResponses = [];
           for (const toolRequest of toolRequests) {
             if (toolRequest.toolRequest) {
-              controller.enqueue(encoder.encode(JSON.stringify({
-                tool_code: toolRequest.toolRequest.name,
-                tool_input: toolRequest.toolRequest.input,
-              }) + '\n'));
-
-              const toolResult = await executeTool(
+               const toolResult = await executeTool(
                 toolRequest.toolRequest.name,
                 toolRequest.toolRequest.input
               );
-
               toolResponses.push(part.toolResponse(toolResult.output, { name: toolRequest.toolRequest.name, ref: toolRequest.toolRequest.ref}));
             }
           }
