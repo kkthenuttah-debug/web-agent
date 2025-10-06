@@ -2,8 +2,8 @@
 
 import {ai} from '@/ai/genkit';
 import {
-  performFileOperations,
-  type PerformFileOperationsInput,
+  fileOperationSystemPrompt,
+  fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
 import {Stream, streamToGenerator} from 'genkit';
 
@@ -11,15 +11,30 @@ export async function continueConversation(
   prompt: string,
   fileTreeJson: string
 ): Promise<ReadableStream<any>> {
-  const input: PerformFileOperationsInput = {
-    instructions: prompt,
-    fileTree: fileTreeJson,
-  };
 
-  const {stream} = await performFileOperations(input);
+  const fullPrompt = `${fileOperationSystemPrompt}
+
+Instructions:
+${prompt}
+
+Current Project Files:
+\`\`\`json
+${fileTreeJson}
+\`\`\`
+`;
+
+  const stream = await ai.generateStream({
+    prompt: fullPrompt,
+    tools: fileOperationTools,
+    output: {
+      schema: z.object({
+        summary: z.string(),
+      }),
+    },
+  });
 
   // We need to handle tool requests and send back responses.
-  const responseStream = new Stream(async stream => {
+  const responseStream = new Stream(async (stream) => {
     for await (const chunk of streamToGenerator(stream)) {
       if (chunk.toolRequest) {
         // IMPORTANT: Let the model know we are "handling" the tool request.

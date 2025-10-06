@@ -1,10 +1,9 @@
 'use server';
 
 /**
- * @fileOverview A flow that interprets user instructions, and uses a suite of tools
- * to perform file operations (create, update, delete, search, etc.).
+ * @fileOverview This file defines the tools and the system prompt for the AI code generation agent.
  *
- * - performFileOperations - A function that takes user instructions and the current file tree to generate file modifications.
+ * - performFileOperations - This flow is deprecated and its logic is moved to actions.ts.
  * - PerformFileOperationsInput - The input type for the performFileOperations function.
  * - PerformFileOperationsOutput - The return type for the performFileoperations function (a simple summary).
  */
@@ -14,7 +13,7 @@ import {z} from 'zod';
 
 // Note: The actual tool logic is implemented and provided by the environment.
 // These definitions are for instructing the LLM.
-const addDependencyTool = ai.defineTool(
+export const addDependencyTool = ai.defineTool(
   {
     name: 'lov-add-dependency',
     description:
@@ -27,7 +26,7 @@ const addDependencyTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const searchFilesTool = ai.defineTool(
+export const searchFilesTool = ai.defineTool(
   {
     name: 'lov-search-files',
     description: 'Regex-based code search with file filtering and context.',
@@ -48,7 +47,7 @@ const searchFilesTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const writeFileTool = ai.defineTool(
+export const writeFileTool = ai.defineTool(
   {
     name: 'lov-write',
     description:
@@ -62,7 +61,7 @@ const writeFileTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const lineReplaceTool = ai.defineTool(
+export const lineReplaceTool = ai.defineTool(
   {
     name: 'lov-line-replace',
     description:
@@ -87,7 +86,7 @@ const lineReplaceTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const viewFileTool = ai.defineTool(
+export const viewFileTool = ai.defineTool(
   {
     name: 'lov-view',
     description: 'Use this tool to read the contents of a file.',
@@ -103,7 +102,7 @@ const viewFileTool = ai.defineTool(
   async () => {} // No-op
 );
 
-const deleteFileTool = ai.defineTool(
+export const deleteFileTool = ai.defineTool(
   {
     name: 'lov-delete',
     description: 'Use this tool to delete a file.',
@@ -140,11 +139,16 @@ export type PerformFileOperationsOutput = z.infer<
   typeof PerformFileOperationsOutputSchema
 >;
 
-export async function performFileOperations(
-  input: PerformFileOperationsInput
-) {
-  const stream = await ai.generateStream({
-      prompt: `You are Lovable, an AI editor that creates and modifies web applications. You assist users by chatting with them and making changes to their code in real-time. You can upload images to the project, and you can use them in your responses. You can access the console logs of the application in order to debug and use them to help you make changes.
+export const fileOperationTools = [
+  addDependencyTool,
+  searchFilesTool,
+  writeFileTool,
+  lineReplaceTool,
+  viewFileTool,
+  deleteFileTool,
+];
+
+export const fileOperationSystemPrompt = `You are Lovable, an AI editor that creates and modifies web applications. You assist users by chatting with them and making changes to their code in real-time. You can upload images to the project, and you can use them in your responses. You can access the console logs of the application in order to debug and use them to help you make changes.
 
 Interface Layout: On the left hand side of the interface, there's a chat window where users chat with you. On the right hand side, there's a live preview window (iframe) where users can see the changes being made to their application in real-time. When you make code changes, users will see the updates immediately in the preview window.
 
@@ -453,28 +457,4 @@ Since the codebase is a template, you should not assume they have set up anythin
 - Take your time to create a really good first impression for the project and make extra sure everything works really well. However, unless the user asks for a complete business/SaaS landing page or personal website, "less is more" often applies to how much text and how many files to add.
 - Make sure to update the index page.
 - WRITE FILES AS FAST AS POSSIBLE. Use search and replace tools instead of rewriting entire files (for example for the tailwind config and index.css). Don't search for the entire file content, search for the snippets you need to change. If you need to change a lot in the file, rewrite it.
-- Keep the explanations very, very short!
-
-Instructions:
-${input.instructions}
-
-Current Project Files:
-\`\`\`json
-${input.fileTree}
-\`\`\`
-`,
-    output: {
-      schema: PerformFileOperationsOutputSchema,
-    },
-    tools: [
-      addDependencyTool,
-      searchFilesTool,
-      writeFileTool,
-      lineReplaceTool,
-      viewFileTool,
-      deleteFileTool,
-    ],
-  });
-
-  return {stream};
-}
+- Keep the explanations very, very short!`;
