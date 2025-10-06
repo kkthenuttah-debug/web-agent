@@ -1,3 +1,4 @@
+
 'use server';
 
 import { performFileOperations } from '@/ai/flows/perform-file-operations';
@@ -5,6 +6,8 @@ import { AgentThoughtSchema } from '@/ai/genkit';
 import { z } from 'zod';
 
 export async function continueConversation(prompt: string, fileTreeJson: string) {
+
+  // Correctly pass the prompt and fileTreeJson to the AI flow
   const { stream, response } = await performFileOperations({
     instructions: prompt,
     fileTree: fileTreeJson,
@@ -14,6 +17,7 @@ export async function continueConversation(prompt: string, fileTreeJson: string)
     async start(controller) {
       const encoder = new TextEncoder();
 
+      // Stream 'thought' chunks to the client
       for await (const chunk of stream) {
         if (chunk.type === 'toolRequest' && chunk.toolRequest.name === 'agentThought') {
           const thoughtPayload = {
@@ -24,6 +28,7 @@ export async function continueConversation(prompt: string, fileTreeJson: string)
         }
       }
 
+      // Send the final result when the stream is complete
       const finalResponse = await response;
       const resultPayload = {
         type: 'result',
