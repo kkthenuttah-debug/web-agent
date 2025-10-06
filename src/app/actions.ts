@@ -134,7 +134,7 @@ export async function continueConversation(
   Instructions:
   ${prompt}`;
 
-  const llmStream = await ai.generate({
+  const {stream} = await ai.generate({
     prompt: fullPrompt,
     tools: fileOperationTools,
     output: {
@@ -182,7 +182,6 @@ export async function continueConversation(
       }
     },
   });
-
-  const {stream} = llmStream;
+  
   return stream.pipeThrough(transformStream);
 }
