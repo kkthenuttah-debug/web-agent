@@ -15,7 +15,7 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {Avatar} from '@/components/ui/avatar';
 import type {FileNode} from './file-explorer';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '../ui/collapsible';
-import { continueConversation } from '@/app/actions';
+import { performFileOperations } from '@/ai/flows/perform-file-operations';
 import { readStreamableValue } from 'ai/rsc';
 
 // Define the different types of messages that can appear in the chat.
@@ -73,6 +73,22 @@ interface ChatPanelProps {
   buildFileTree: (files: Record<string, string>) => FileNode[];
 }
 
+const getFileTreeAsJson = (files: FileNode[]): Record<string, string> => {
+    const fileMap: {[key: string]: string} = {};
+    const traverse = (nodes: FileNode[]) => {
+      nodes.forEach(node => {
+        if (node.type === 'file') {
+          fileMap[node.path] = node.content || '';
+        }
+        if (node.children) {
+          traverse(node.children);
+        }
+      });
+    };
+    traverse(files);
+    return fileMap;
+};
+
 export function ChatPanel({
   files,
   setFiles,
@@ -109,21 +125,30 @@ export function ChatPanel({
       setIsGenerating(true);
 
       try {
-        const streamable = await continueConversation(input, files);
+        const { stream, response } = await performFileOperations({
+            instructions: input,
+            fileTree: JSON.stringify(getFileTreeAsJson(files), null, 2),
+        });
 
-        for await (const chunk of readStreamableValue(streamable.stream)) {
-          if (chunk.type === 'thought') {
-            setMessages(prev => {
-              const newThoughtMessage: ThoughtMessage = {
-                id: String(Date.now()),
-                type: 'thought',
-                thought: chunk.data.thought,
-                action: chunk.data.action,
-              };
-              return [...prev, newThoughtMessage];
-            });
-          } else if (chunk.type === 'result') {
-            const result = chunk.data;
+        for await (const chunk of stream) {
+            if (chunk.type === 'toolRequest') {
+                if (chunk.toolRequest.name === 'agentThought') {
+                    setMessages(prev => {
+                      const newThoughtMessage: ThoughtMessage = {
+                        id: String(Date.now()),
+                        type: 'thought',
+                        thought: chunk.toolRequest.input.thought,
+                        action: chunk.toolRequest.input.action,
+                      };
+                      return [...prev, newThoughtMessage];
+                    });
+                }
+            }
+        }
+
+        const finalResponse = await response;
+        if (finalResponse.output) {
+            const result = finalResponse.output;
             let newFileMap: Record<string, string> = {};
 
             const getFileMap = (nodes: FileNode[]): Record<string, string> => {
@@ -199,7 +224,6 @@ export function ChatPanel({
             if (lastUpdatedFile) {
               setActiveFile(lastUpdatedFile);
             }
-          }
         }
       } catch (error) {
         console.error("Error calling AI agent:", error);
