@@ -139,63 +139,56 @@ async function executeTool(
 }
 
 export async function continueConversation(prompt: string): Promise<Response> {
-  const processStream = async function* () {
-    let history: Message[] = [
-      new Message(role.system, [part.text(fileOperationSystemPrompt)]),
-      new Message(role.user, [part.text(prompt)]),
-    ];
-
-    while (true) {
-      const response = await generate({
-        model: ai.model,
-        history: history,
-        tools: fileOperationTools,
-        config: {
-          temperature: 0.2,
-          maxOutputTokens: 8192,
-        },
-        stream: true,
-      });
-
-      let hadToolRequest = false;
-
-      for await (const chunk of response.stream) {
-        if (chunk.text) {
-          yield JSON.stringify({text: chunk.text}) + '\n';
-        }
-
-        if (chunk.toolRequest) {
-          hadToolRequest = true;
-          history.push(response.message);
-          yield JSON.stringify({
-            tool_code: chunk.toolRequest.name,
-            tool_input: chunk.toolRequest.input,
-          }) + '\n';
-
-          const toolResult = await executeTool(
-            chunk.toolRequest.name,
-            chunk.toolRequest.input
-          );
-          
-          history.push(new Message(role.tool, [part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref})]));
-        }
-      }
-
-      if (!hadToolRequest) {
-        break; 
-      }
-    }
-  };
-
-  const iterator = processStream();
   const readableStream = new ReadableStream({
-    async pull(controller) {
-      const {value, done} = await iterator.next();
-      if (done) {
-        controller.close();
-      } else {
-        controller.enqueue(new TextEncoder().encode(value));
+    async start(controller) {
+      const encoder = new TextEncoder();
+      let history: Message[] = [
+        new Message(role.system, [part.text(fileOperationSystemPrompt)]),
+        new Message(role.user, [part.text(prompt)]),
+      ];
+
+      while (true) {
+        const response = await generate({
+          model: ai.model,
+          history: history,
+          tools: fileOperationTools,
+          config: {
+            temperature: 0.2,
+            maxOutputTokens: 8192,
+          },
+          stream: true,
+        });
+
+        let hadToolRequest = false;
+
+        for await (const chunk of response.stream) {
+          if (chunk.text) {
+            controller.enqueue(encoder.encode(JSON.stringify({text: chunk.text}) + '\n'));
+          }
+
+          if (chunk.toolRequest) {
+            hadToolRequest = true;
+            history.push(response.message);
+             controller.enqueue(encoder.encode(JSON.stringify({
+              tool_code: chunk.toolRequest.name,
+              tool_input: chunk.toolRequest.input,
+            }) + '\n'));
+
+            const toolResult = await executeTool(
+              chunk.toolRequest.name,
+              chunk.toolRequest.input
+            );
+            
+            history.push(new Message(role.tool, [part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref})]));
+          }
+        }
+        
+        if (!hadToolRequest) {
+          break; // Exit loop if no tool request was made
+        }
       }
+      
+      controller.close();
     },
   });
 
