@@ -274,73 +274,66 @@ export async function continueConversation(prompt: string): Promise<Response> {
       ];
 
       const MAX_ITER = 8;
-      let currentIter = 0;
-
+      
       try {
-        while (currentIter < MAX_ITER) {
-          currentIter++;
-
-          const { stream, response } = generate({
-            model: ai.model,
-            history,
-            tools: fileOperationTools,
-            config: {
-              temperature: 0.2,
-              maxOutputTokens: 8192,
-            },
-            stream: true
-          });
-
-          const toolRequests: ToolRequestPart[] = [];
-          for await (const chunk of stream) {
-            if (chunk.text) {
-              send({ text: chunk.text });
-            }
-            if (chunk.toolRequest) {
-              send({
-                tool_code: chunk.toolRequest.name,
-                tool_input: chunk.toolRequest.input,
-              });
-              toolRequests.push(chunk.toolRequest);
-            }
-          }
-          
-          const finalResponse = await response;
-          const finalMessage = finalResponse.candidates[0].message;
-
-          if (finalMessage) {
-            history.push(finalMessage);
-          } else {
-            throw new Error("Model returned an empty message.");
-          }
-
-          if (toolRequests.length === 0) {
-            break;
-          }
-
-          const toolResponses = [];
-          for (const toolRequest of toolRequests) {
-            const toolResult = await executeTool(
-              toolRequest.name,
-              toolRequest.input
-            );
-            send({
-              tool_result: {
-                name: toolRequest.name,
-                input: toolRequest.input,
-                output: toolResult.output,
-                filesUpdated: toolResult.filesUpdated ?? [],
-              },
+        for (let i = 0; i < MAX_ITER; i++) {
+            const { stream, response } = generate({
+                model: ai.model,
+                history,
+                tools: fileOperationTools,
+                config: {
+                    temperature: 0.2,
+                    maxOutputTokens: 8192,
+                },
+                stream: true,
             });
-            toolResponses.push(part.toolResponse(toolResult.output, { name: toolRequest.name, ref: toolRequest.ref }));
-          }
-          history.push(new Message(role.tool, toolResponses));
-        }
 
-        if (currentIter === MAX_ITER) {
-          send({ warning: 'Max iterations reached.' });
-        }
+            const toolRequests: ToolRequestPart[] = [];
+            
+            for await (const chunk of stream) {
+                if (chunk.text) {
+                    send({ text: chunk.text });
+                }
+                if (chunk.toolRequest) {
+                    send({
+                        tool_code: chunk.toolRequest.name,
+                        tool_input: chunk.toolRequest.input,
+                    });
+                    toolRequests.push(chunk.toolRequest);
+                }
+            }
 
+            const finalResponse = await response;
+            const finalMessage = finalResponse.candidates[0]?.message;
+
+            if (!finalMessage) {
+                throw new Error("Model returned an empty message.");
+            }
+
+            history.push(finalMessage);
+
+            if (toolRequests.length === 0) {
+                break; // Exit loop if no tools were called
+            }
+
+            const toolResponses = [];
+            for (const toolRequest of toolRequests) {
+                const toolResult = await executeTool(
+                    toolRequest.name,
+                    toolRequest.input
+                );
+                send({
+                    tool_result: {
+                        name: toolRequest.name,
+                        input: toolRequest.input,
+                        output: toolResult.output,
+                        filesUpdated: toolResult.filesUpdated ?? [],
+                    },
+                });
+                toolResponses.push(part.toolResponse(toolResult.output, { name: toolRequest.name, ref: toolRequest.ref }));
+            }
+            history.push(new Message(role.tool, toolResponses));
+        }
       } catch (e: any) {
         const errorDetails = {
           error: 'An error occurred during AI generation.',
@@ -362,3 +355,5 @@ export async function continueConversation(prompt: string): Promise<Response> {
     },
   });
 }
+
+    
