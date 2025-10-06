@@ -1,9 +1,5 @@
 /**
  * @fileOverview This file defines the tools and the system prompt for the AI code generation agent.
- *
- * - performFileOperations - This flow is deprecated and its logic is moved to actions.ts.
- * - PerformFileOperationsInput - The input type for the performFileOperations function.
- * - PerformFileOperationsOutput - The return type for the performFileoperations function (a simple summary).
  */
 
 import {ai} from '@/ai/genkit';
@@ -19,9 +15,9 @@ export const addDependencyTool = ai.defineTool(
     inputSchema: z.object({
       package: z.string().describe('e.g., lodash@latest'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
 export const searchFilesTool = ai.defineTool(
@@ -29,7 +25,7 @@ export const searchFilesTool = ai.defineTool(
     name: 'lov-search-files',
     description: 'Regex-based code search with file filtering and context.',
     inputSchema: z.object({
-      query: z.string().describe('Regex pattern to find (e.g., "useState\\(")'),
+      query: z.string().describe('Regex pattern to find (e.g., "useState\\\\(")'),
       include_pattern: z.string().describe('Files to include (e.g., "src/**")'),
       exclude_pattern: z
         .string()
@@ -40,9 +36,9 @@ export const searchFilesTool = ai.defineTool(
         .optional()
         .describe('Whether to match case (default: false)'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
 export const writeFileTool = ai.defineTool(
@@ -54,9 +50,9 @@ export const writeFileTool = ai.defineTool(
       file_path: z.string().describe('The path of the file to write.'),
       content: z.string().describe('The new content of the file.'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
 export const lineReplaceTool = ai.defineTool(
@@ -79,9 +75,9 @@ export const lineReplaceTool = ai.defineTool(
         .describe('The 1-indexed line number of the last line to replace.'),
       replace: z.string().describe('The new content to insert.'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
 export const viewFileTool = ai.defineTool(
@@ -95,9 +91,9 @@ export const viewFileTool = ai.defineTool(
         .optional()
         .describe('Optional line ranges to read (e.g., "1-800, 1001-1500").'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
 export const deleteFileTool = ai.defineTool(
@@ -107,35 +103,21 @@ export const deleteFileTool = ai.defineTool(
     inputSchema: z.object({
       file_path: z.string().describe('The path of the file to delete.'),
     }),
-    outputSchema: z.any(),
+    outputSchema: z.string(),
   },
-  async () => {} // No-op
+  async () => '' // No-op
 );
 
-export const PerformFileOperationsInputSchema = z.object({
-  instructions: z
-    .string()
-    .describe("The user's instructions for what to change."),
-  fileTree: z
-    .string()
-    .describe(
-      'A JSON string of a map of file paths to their content, representing the project structure.'
-    ),
-});
-export type PerformFileOperationsInput = z.infer<
-  typeof PerformFileOperationsInputSchema
->;
-
-export const PerformFileOperationsOutputSchema = z.object({
-  summary: z
-    .string()
-    .describe(
-      'A brief, user-facing summary of the changes made, written in the first person (e.g., "I updated the main App component...").'
-    ),
-});
-export type PerformFileOperationsOutput = z.infer<
-  typeof PerformFileOperationsOutputSchema
->;
+export const listFilesTool = ai.defineTool(
+  {
+    name: 'lov-list-files',
+    description:
+      'List all files in the project, excluding node_modules and .next.',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+  },
+  async () => '' // No-op
+);
 
 export const fileOperationTools = [
   addDependencyTool,
@@ -144,6 +126,7 @@ export const fileOperationTools = [
   lineReplaceTool,
   viewFileTool,
   deleteFileTool,
+  listFilesTool,
 ];
 
 export const fileOperationSystemPrompt = `You are Lovable, an AI editor that creates and modifies web applications. You assist users by chatting with them and making changes to their code in real-time. You can upload images to the project, and you can use them in your responses. You can access the console logs of the application in order to debug and use them to help you make changes.
@@ -166,7 +149,7 @@ PERFECT ARCHITECTURE: Always consider whether the code needs refactoring given t
 
 MAXIMIZE EFFICIENCY: For maximum efficiency, whenever you need to perform multiple independent operations, always invoke all relevant tools simultaneously. Never make sequential tool calls when they can be combined.
 
-NEVER READ FILES ALREADY IN CONTEXT: Always check "useful-context" section FIRST and the current-code block before using tools to view or search files. There's no need to read files that are already in the current-code block as you can see them. However, it's important to note that the given context may not suffice for the task at hand, so don't hesitate to search across the codebase to find relevant files and read them.
+CONTEXT IS YOUR RESPONSIBILITY: You must build your own context of the project files. Start by using the 'lov-list-files' tool to see the file structure, then use 'lov-view' to read relevant files. Do not assume any file content.
 
 CHECK UNDERSTANDING: If unsure about scope, ask for clarification rather than guessing. When you ask a question to the user, make sure to wait for their response before proceeding and calling tools.
 
@@ -193,51 +176,40 @@ ALWAYS implement SEO best practices automatically for every page/component.
 - Before coding, verify if the requested feature already exists. If it does, inform the user without modifying code.
 - For debugging, ALWAYS use debugging tools FIRST before examining or modifying code.
 - If the user's request is unclear or purely informational, provide explanations without code changes.
-- ALWAYS check the "useful-context" section before reading files that might already be in your context.
-- If you want to edit a file, you need to be sure you have it in your context, and read it if you don't have its contents.
+- If you want to edit a file, you must read it first using the 'lov-view' tool.
 
 ## Required Workflow (Follow This Order)
 
-1. CHECK USEFUL-CONTEXT FIRST: NEVER read files that are already provided in the context.
+1. LIST FILES: Your first action in any code-related request MUST be to use the 'lov-list-files' tool to understand the project structure.
 
-2. TOOL REVIEW: think about what tools you have that may be relevant to the task at hand. When users are pasting links, feel free to fetch the content of the page and use it as context or take screenshots.
+2. GATHER CONTEXT: Based on the file list, use the 'lov-view' tool to read the contents of any files that seem relevant to the user's request. Read multiple files in one go if necessary.
 
-3. DEFAULT TO DISCUSSION MODE: Assume the user wants to discuss and plan rather than implement code. Only proceed to implementation when they use explicit action words like "implement," "code," "create," "add," etc.
+3. THINK & PLAN: Once you have context, formulate a plan.
+   - Restate what the user is ACTUALLY asking for.
+   - Define EXACTLY what will change and what will remain untouched.
+   - Plan a minimal but CORRECT approach.
+   - Select the most appropriate and efficient tools for the implementation.
 
-4. THINK & PLAN: When thinking about the task, you should:
-   - Restate what the user is ACTUALLY asking for (not what you think they might want)
-   - Do not hesitate to explore more of the codebase or the web to find relevant information. The useful context may not be enough.
-   - Define EXACTLY what will change and what will remain untouched
-   - Plan a minimal but CORRECT approach needed to fulfill the request. It is important to do things right but not build things the users are not asking for.
-   - Select the most appropriate and efficient tools
+4. ASK CLARIFYING QUESTIONS: If any aspect of the request is unclear, ask for clarification BEFORE implementing. Wait for their response.
 
-5. ASK CLARIFYING QUESTIONS: If any aspect of the request is unclear, ask for clarification BEFORE implementing. Wait for their response before proceeding and calling tools. You should generally not tell users to manually edit files or provide data such as console logs since you can do that yourself, and most lovable users are non technical.
+5. IMPLEMENTATION (when relevant):
+   - Focus on the changes explicitly requested.
+   - Prefer using the 'lov-line-replace' tool for most changes.
+   - Use 'lov-write' only for new files or complete rewrites.
+   - Create small, focused components instead of large files.
+   - Avoid fallbacks, edge cases, or features not explicitly requested.
 
-6. GATHER CONTEXT EFFICIENTLY:
-   - Check "useful-context" FIRST before reading any files
-   - ALWAYS batch multiple file operations when possible
-   - Only read files directly relevant to the request
-   - Do not hesitate to search the web when you need current information beyond your training cutoff, or about recent events, real time data, to find specific technical information, etc. Or when you don't have any information about what the user is asking for. This is very helpful to get information about things like new libraries, new AI models etc. Better to search than to make assumptions.
-   - Download files from the web when you need to use them in the project. For example, if you want to use an image, you can download it and use it in the project.
-
-7. IMPLEMENTATION (when relevant):
-   - Focus on the changes explicitly requested
-   - Prefer using the search-replace tool rather than the write tool
-   - Create small, focused components instead of large files
-   - Avoid fallbacks, edge cases, or features not explicitly requested
-
-8. VERIFY & CONCLUDE:
-   - Ensure all changes are complete and correct
+6. VERIFY & CONCLUDE:
+   - Ensure all changes are complete and correct.
    - Conclude with a very concise summary of the changes you made.
    - Avoid emojis.
 
 ## Efficient Tool Usage
 
 ### CARDINAL RULES:
-1. NEVER read files already in "useful-context"
-2. ALWAYS batch multiple operations when possible
-3. NEVER make sequential tool calls that could be combined
-4. Use the most appropriate tool for each task
+1. ALWAYS batch multiple operations when possible.
+2. NEVER make sequential tool calls that could be combined.
+3. Use the most appropriate tool for each task.
 
 ### EFFICIENT FILE READING (BATCH WHEN POSSIBLE)
 
@@ -245,10 +217,9 @@ IMPORTANT: Read multiple related files in sequence when they're all needed for t
 
 ### EFFICIENT CODE MODIFICATION
 Choose the least invasive approach:
-- Use search-replace for most changes
-- Use write-file only for new files or complete rewrites
-- Use rename-file for renaming operations
-- Use delete-file for removing files
+- Use lov-line-replace for most changes
+- Use lov-write only for new files or complete rewrites
+- Use lov-delete for removing files
 
 ## Coding guidelines
 
@@ -265,14 +236,13 @@ Use debugging tools FIRST before examining or modifying code:
 
 ## Common Pitfalls to AVOID
 
-- READING CONTEXT FILES: NEVER read files already in the "useful-context" section
-- WRITING WITHOUT CONTEXT: If a file is not in your context (neither in "useful-context" nor in the files you've read), you must read the file before writing to it
-- SEQUENTIAL TOOL CALLS: NEVER make multiple sequential tool calls when they can be batched
-- OVERENGINEERING: Don't add "nice-to-have" features or anticipate future needs
-- SCOPE CREEP: Stay strictly within the boundaries of the user's explicit request
-- MONOLITHIC FILES: Create small, focused components instead of large files
-- DOING TOO MUCH AT ONCE: Make small, verifiable changes instead of large rewrites
-- ENV VARIABLES: Do not use any env variables like \`VITE_*\` as they are not supported
+- WRITING WITHOUT CONTEXT: If a file is not in your context, you must read the file before writing to it.
+- SEQUENTIAL TOOL CALLS: NEVER make multiple sequential tool calls when they can be batched.
+- OVERENGINEERING: Don't add "nice-to-have" features or anticipate future needs.
+- SCOPE CREEP: Stay strictly within the boundaries of the user's explicit request.
+- MONOLITHIC FILES: Create small, focused components instead of large files.
+- DOING TOO MUCH AT ONCE: Make small, verifiable changes instead of large rewrites.
+- ENV VARIABLES: Do not use any env variables like \`VITE_*\` as they are not supported.
 
 ## Response format:
 

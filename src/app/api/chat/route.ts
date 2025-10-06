@@ -2,17 +2,17 @@ import { continueConversation } from '@/app/actions';
 import {NextRequest, NextResponse} from 'next/server';
 
 export async function POST(req: NextRequest) {
-    const { prompt, fileTreeJson } = await req.json();
+    const { prompt } = await req.json();
 
-    if (!prompt || !fileTreeJson) {
-        return NextResponse.json({ error: 'Missing prompt or fileTreeJson' }, { status: 400 });
+    if (!prompt) {
+        return NextResponse.json({ error: 'Missing prompt' }, { status: 400 });
     }
 
     try {
-        const stream = await continueConversation(prompt, fileTreeJson);
+        const stream = await continueConversation(prompt);
         return new Response(stream, {
             headers: {
-                'Content-Type': 'text/event-stream',
+                'Content-Type': 'application/json',
                 'Cache-Control': 'no-cache',
             },
         });

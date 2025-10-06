@@ -11,7 +11,7 @@ import type { FileNode } from './file-explorer';
 import { continueConversation } from '@/app/actions';
 
 // Define the different types of messages that can appear in the chat.
-type MessageType = 'user' | 'bot' | 'error';
+type MessageType = 'user' | 'bot' | 'error' | 'tool';
 
 interface BaseMessage {
   id: string;
@@ -33,7 +33,14 @@ interface ErrorMessage extends BaseMessage {
   text: string;
 }
 
-type Message = UserMessage | BotMessage | ErrorMessage;
+interface ToolMessage extends BaseMessage {
+  type: 'tool';
+  tool_code: string;
+  tool_input: any;
+}
+
+
+type Message = UserMessage | BotMessage | ErrorMessage | ToolMessage;
 
 const initialMessages: Message[] = [
   {
@@ -51,22 +58,6 @@ interface ChatPanelProps {
   setActiveFile: (path: string | null) => void;
   buildFileTree: (files: Record<string, string>) => FileNode[];
 }
-
-const getFileTreeAsJson = (files: FileNode[]): Record<string, string> => {
-  const fileMap: { [key: string]: string } = {};
-  const traverse = (nodes: FileNode[]) => {
-    nodes.forEach(node => {
-      if (node.type === 'file') {
-        fileMap[node.path] = node.content || '';
-      }
-      if (node.children) {
-        traverse(node.children);
-      }
-    });
-  };
-  traverse(files);
-  return fileMap;
-};
 
 export function ChatPanel({
   files,
@@ -113,14 +104,9 @@ export function ChatPanel({
     setMessages(prev => [...prev, botMessage]);
 
     try {
-      const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      
       const response = await fetch('/api/chat', {
         method: 'POST',
-        body: JSON.stringify({
-          prompt: userPrompt,
-          fileTreeJson: fileTreeJson,
-        }),
+        body: JSON.stringify({ prompt: userPrompt }),
       });
 
       if (!response.body) {
@@ -129,30 +115,43 @@ export function ChatPanel({
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let accumulatedText = '';
+      let buffer = '';
 
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
 
-        const decodedChunk = decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
         
-        // Split chunk by newline in case multiple JSON objects are sent together
-        const jsonLines = decodedChunk.split('\n').filter(line => line.trim() !== '');
+        // Keep the last partial line in the buffer
+        buffer = lines.pop() || '';
 
-        for (const line of jsonLines) {
+        for (const line of lines) {
+          if (line.trim() === '') continue;
           try {
-              const chunkData = JSON.parse(line);
-              if (chunkData.text) {
-                  accumulatedText += chunkData.text;
-                   setMessages(prev =>
-                    prev.map(msg =>
-                      msg.id === botMessage.id ? { ...msg, text: accumulatedText } : msg
-                    )
-                  );
-              }
+            const chunkData = JSON.parse(line);
+
+            if (chunkData.text) {
+              setMessages(prev =>
+                prev.map(msg =>
+                  msg.id === botMessage.id
+                    ? { ...msg, text: (msg as BotMessage).text + chunkData.text }
+                    : msg
+                )
+              );
+            } else if (chunkData.tool_code) {
+              const toolMessage: ToolMessage = {
+                id: String(Date.now()) + Math.random(),
+                type: 'tool',
+                tool_code: chunkData.tool_code,
+                tool_input: chunkData.tool_input,
+              };
+               setMessages(prev => [...prev, toolMessage]);
+            }
+
           } catch (e) {
-              console.warn("Could not parse stream line:", line);
+            console.warn("Could not parse stream line:", line);
           }
         }
       }
@@ -232,6 +231,15 @@ export function ChatPanel({
             </div>
           </div>
         );
+      case 'tool':
+        return (
+            <div key={message.id} className="flex items-center gap-3 justify-center my-4">
+                <div className="max-w-xs w-full rounded-lg px-4 py-2 text-xs whitespace-pre-wrap bg-muted/50 border text-center">
+                    <span className="font-mono text-primary">{message.tool_code}</span>
+                    <pre className="text-muted-foreground text-left mt-1 text-xs bg-background p-2 rounded-md"><code>{JSON.stringify(message.tool_input, null, 2)}</code></pre>
+                </div>
+            </div>
+        )
     }
   }
 
