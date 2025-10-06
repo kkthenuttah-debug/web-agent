@@ -288,6 +288,7 @@ export async function continueConversation(prompt: string): Promise<Response> {
               temperature: 0.2,
               maxOutputTokens: 8192,
             },
+            stream: true
           });
 
           const toolRequests: ToolRequestPart[] = [];
