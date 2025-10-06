@@ -143,7 +143,7 @@ export type PerformFileOperationsOutput = z.infer<
 export async function performFileOperations(
   input: PerformFileOperationsInput
 ): Promise<PerformFileOperationsOutput> {
-  const response = await ai.run({
+  const {output} = await ai.generate({
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions by using the provided tools.
 
 You will be given the user's instructions and a JSON object representing the current file tree.
@@ -159,14 +159,13 @@ Analyze the user's request and the existing code to determine which tools to use
 After you have finished using tools to satisfy the user's request, you MUST conclude by providing a final summary of what you did.
 
 Instructions:
-{{{instructions}}}
+${input.instructions}
 
 Current Project Files:
 \`\`\`json
-{{{fileTree}}}
+${input.fileTree}
 \`\`\`
 `,
-    input: input,
     output: {
       schema: PerformFileOperationsOutputSchema,
     },
@@ -179,5 +178,5 @@ Current Project Files:
       deleteFileTool,
     ],
   });
-  return response.output!;
+  return output!;
 }
