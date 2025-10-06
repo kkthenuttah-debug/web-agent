@@ -9,7 +9,7 @@
  * - PerformFileOperationsOutput - The return type for the performFileOperations function.
  */
 
-import {ai, AgentThoughtSchema} from '@/ai/genkit';
+import {ai} from '@/ai/genkit';
 import {z} from 'zod';
 
 const FileOperationSchema = z.object({
@@ -47,25 +47,10 @@ export type PerformFileOperationsOutput = z.infer<
   typeof PerformFileOperationsOutputSchema
 >;
 
-// This is the tool the AI will use to report its thoughts.
-// The Server Action will intercept these tool calls and stream them to the client.
-const agentThoughtTool = ai.defineTool(
-  {
-    name: 'agentThought',
-    description:
-      'A tool for the agent to report its thought process and planned actions.',
-    input: {schema: AgentThoughtSchema},
-  },
-  async payload => {
-    // This is a placeholder. The actual logic is handled by the server action.
-    return {success: true};
-  }
-);
-
 export async function performFileOperations(
   input: PerformFileOperationsInput
 ) {
-  return ai.generateStream({
+  return ai.generate({
     // Use a more powerful model for this complex code generation task.
     model: 'googleai/gemini-1.5-pro',
     prompt: `You are an expert AI web developer. Your task is to modify a project's codebase based on user instructions.
@@ -79,7 +64,6 @@ Analyze the user's request and the existing code to determine the necessary file
 - Ensure your changes are consistent across the project.
 - For create/update, the 'content' field is required. For delete, it should be omitted.
 - Provide a concise, friendly summary of what you did for the user.
-- Use the 'agentThought' tool to report your reasoning and the actions you are about to take.
 - If you cannot determine any file modifications from the instructions, or if the instructions are unclear, return an empty list for the 'operations' field and provide a summary explaining why no changes were made.
 
 Instructions:
@@ -94,6 +78,5 @@ Current Project Files:
     output: {
       schema: PerformFileOperationsOutputSchema,
     },
-    tools: [agentThoughtTool],
   });
 }

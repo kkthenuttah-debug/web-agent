@@ -2,20 +2,17 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Bot, Send, User, Lightbulb, FilePenLine, ChevronDown } from 'lucide-react';
+import { Bot, Send, User, FilePenLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar } from '@/components/ui/avatar';
 import type { FileNode } from './file-explorer';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
-import { AgentThoughtSchema } from '@/ai/genkit';
-import { z } from 'zod';
 import { continueConversation } from '@/app/actions';
 import { PerformFileOperationsOutput } from '@/ai/flows/perform-file-operations';
 
 // Define the different types of messages that can appear in the chat.
-type MessageType = 'user' | 'thought' | 'action_summary' | 'error' | 'final_summary';
+type MessageType = 'user' | 'action_summary' | 'error' | 'final_summary';
 
 interface BaseMessage {
   id: string;
@@ -25,12 +22,6 @@ interface BaseMessage {
 interface UserMessage extends BaseMessage {
   type: 'user';
   text: string;
-}
-
-interface ThoughtMessage extends BaseMessage {
-  type: 'thought';
-  thought: string;
-  action: string;
 }
 
 interface ActionSummaryMessage extends BaseMessage {
@@ -49,7 +40,7 @@ interface FinalSummaryMessage extends BaseMessage {
   text: string;
 }
 
-type Message = UserMessage | ThoughtMessage | ActionSummaryMessage | ErrorMessage | FinalSummaryMessage;
+type Message = UserMessage | ActionSummaryMessage | ErrorMessage | FinalSummaryMessage;
 
 const initialMessages: Message[] = [
   {
@@ -117,106 +108,69 @@ export function ChatPanel({
       text: userPrompt,
     };
     setMessages(prev => [...prev, newUserMessage]);
-    setInput('');
     setIsGenerating(true);
+    setInput('');
 
     try {
       const fileTreeJson = JSON.stringify(getFileTreeAsJson(files), null, 2);
-      const responseStream = await continueConversation(userPrompt, fileTreeJson);
+      const finalResult = await continueConversation(userPrompt, fileTreeJson);
       
-      const reader = responseStream.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+      if (!finalResult) {
+        throw new Error("Received no response from the AI agent.");
+      }
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      let newFileMap: Record<string, string> = {};
+      const currentFileMap = getFileTreeAsJson(files);
+      Object.assign(newFileMap, currentFileMap);
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        
-        for (let i = 0; i < lines.length - 1; i++) {
-          const line = lines[i];
-          if (line.trim() === '') continue;
-          
-          try {
-            const chunk = JSON.parse(line);
-            
-            if (chunk.type === 'thought') {
-              const thoughtData = chunk.data as z.infer<typeof AgentThoughtSchema>;
-              setMessages(prev => {
-                const newThoughtMessage: ThoughtMessage = {
-                  id: String(Date.now()) + Math.random(),
-                  type: 'thought',
-                  thought: thoughtData.thought,
-                  action: thoughtData.action,
-                };
-                return [...prev, newThoughtMessage];
-              });
-            } else if (chunk.type === 'result') {
-                const finalResult = chunk.data as PerformFileOperationsOutput;
-
-                if (!finalResult) continue;
-
-                let newFileMap: Record<string, string> = {};
-                const currentFileMap = getFileTreeAsJson(files);
-                Object.assign(newFileMap, currentFileMap);
-
-                finalResult.operations.forEach(op => {
-                  if (op.operation === 'create' || op.operation === 'update') {
-                    newFileMap[op.path] = op.content!;
-                  } else if (op.operation === 'delete') {
-                    delete newFileMap[op.path];
-                  }
-                });
-
-                const newFileTree = buildFileTree(newFileMap);
-                setFiles(newFileTree);
-
-                const { summary, operations } = finalResult;
-
-                const finalSummaryMessage: FinalSummaryMessage = {
-                  id: String(Date.now()),
-                  type: 'final_summary',
-                  text: summary,
-                };
-
-                setMessages(prev => {
-                  const newMessages = [...prev];
-                  if (operations.length > 0) {
-                    const actionSummaryMessage: ActionSummaryMessage = {
-                      id: String(Date.now()) + '-actions',
-                      type: 'action_summary',
-                      summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
-                      operationCount: operations.length,
-                    };
-                    newMessages.push(actionSummaryMessage);
-                  }
-                  newMessages.push(finalSummaryMessage);
-                  return newMessages;
-                });
-
-                let lastUpdatedFile = operations.length > 0 ? operations[operations.length - 1].path : null;
-                let newOpenFiles = [...openFiles];
-
-                operations.forEach(op => {
-                  if ((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
-                    newOpenFiles.push(op.path);
-                  } else if (op.operation === 'delete') {
-                    newOpenFiles = newOpenFiles.filter(p => p !== op.path);
-                  }
-                });
-
-                setOpenFiles(newOpenFiles);
-                if (lastUpdatedFile) {
-                  setActiveFile(lastUpdatedFile);
-                }
-            }
-          } catch (error) {
-            console.error('Error parsing stream chunk:', error, 'Chunk:', line);
-          }
+      finalResult.operations.forEach(op => {
+        if (op.operation === 'create' || op.operation === 'update') {
+          newFileMap[op.path] = op.content!;
+        } else if (op.operation === 'delete') {
+          delete newFileMap[op.path];
         }
-        buffer = lines[lines.length - 1];
+      });
+
+      const newFileTree = buildFileTree(newFileMap);
+      setFiles(newFileTree);
+
+      const { summary, operations } = finalResult;
+
+      const finalSummaryMessage: FinalSummaryMessage = {
+        id: String(Date.now()),
+        type: 'final_summary',
+        text: summary,
+      };
+
+      setMessages(prev => {
+        const newMessages = [...prev];
+        if (operations.length > 0) {
+          const actionSummaryMessage: ActionSummaryMessage = {
+            id: String(Date.now()) + '-actions',
+            type: 'action_summary',
+            summary: `${operations.length} edit${operations.length > 1 ? 's' : ''} made`,
+            operationCount: operations.length,
+          };
+          newMessages.push(actionSummaryMessage);
+        }
+        newMessages.push(finalSummaryMessage);
+        return newMessages;
+      });
+
+      let lastUpdatedFile = operations.length > 0 ? operations[operations.length - 1].path : null;
+      let newOpenFiles = [...openFiles];
+
+      operations.forEach(op => {
+        if ((op.operation === 'create' || op.operation === 'update') && !newOpenFiles.includes(op.path)) {
+          newOpenFiles.push(op.path);
+        } else if (op.operation === 'delete') {
+          newOpenFiles = newOpenFiles.filter(p => p !== op.path);
+        }
+      });
+
+      setOpenFiles(newOpenFiles);
+      if (lastUpdatedFile) {
+        setActiveFile(lastUpdatedFile);
       }
 
     } catch (error) {
@@ -224,7 +178,7 @@ export function ChatPanel({
       const errorResponse: ErrorMessage = {
         id: String(Date.now()),
         type: 'error',
-        text: "Sorry, I encountered an error. Please try again.",
+        text: `Sorry, I encountered an error. ${error instanceof Error ? error.message : ''}`,
       };
       setMessages(prev => [...prev, errorResponse]);
     } finally {
@@ -247,38 +201,11 @@ export function ChatPanel({
             </Avatar>
           </div>
         );
-      case 'thought':
-        return (
-          <div key={message.id} className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <Lightbulb className="h-4 w-4" />
-              <span>Thinking...</span>
-            </div>
-            <div className="pl-6 ml-2 border-l border-border/50">
-              <p className="text-foreground">{message.thought}</p>
-              <p className="text-xs">{message.action}</p>
-            </div>
-          </div>
-        );
       case 'action_summary':
         return (
-          <div key={message.id} className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-            <Collapsible className="w-full">
-              <div className="flex items-center gap-2">
-                <FilePenLine className="h-4 w-4" />
-                <span>{message.summary}</span>
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="ml-auto h-auto px-2 py-1 text-xs">
-                    Show all <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </CollapsibleTrigger>
-              </div>
-              <CollapsibleContent>
-                <div className="pl-6 ml-2 mt-2 border-l border-border/50 text-foreground">
-                  This is where the detailed list of edits would go.
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
+          <div key={message.id} className="flex items-center gap-2 text-sm text-muted-foreground">
+             <FilePenLine className="h-4 w-4" />
+             <span>{message.summary}</span>
           </div>
         );
       case 'final_summary':
@@ -319,7 +246,7 @@ export function ChatPanel({
       <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
         <div className="space-y-6">
           {messages.map(renderMessage)}
-          {isGenerating && !messages.some(m => m.type === 'thought') && (
+          {isGenerating && (
             <div className="flex items-start gap-3 justify-start">
               <Avatar className="h-8 w-8">
                 <div className="h-full w-full flex items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -361,5 +288,3 @@ export function ChatPanel({
     </div>
   );
 }
-
-    

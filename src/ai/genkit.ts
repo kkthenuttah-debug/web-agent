@@ -2,16 +2,6 @@ import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/google-genai';
 import {z} from 'zod';
 
-// Define a schema for tool-related thoughts or steps.
-export const AgentThoughtSchema = z.object({
-  thought: z.string().describe('The reasoning behind the action.'),
-  action: z
-    .string()
-    .describe(
-      'A description of the action being taken (e.g., "Updating file: /app/page.tsx").'
-    ),
-});
-
 export const ai = genkit({
   plugins: [
     googleAI({
