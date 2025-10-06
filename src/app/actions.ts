@@ -6,6 +6,7 @@ import {
   fileOperationSystemPrompt,
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
+import {generate, stream, part, Message, role} from 'genkit/ai';
 import {z} from 'zod';
 import * as s from 'node:fs/promises';
 import path from 'node:path';
@@ -139,59 +140,74 @@ async function executeTool(
 
 export async function continueConversation(
   prompt: string
-): Promise<ReadableStream<any>> {
-  const fullPrompt = `${fileOperationSystemPrompt}
+): Promise<Response> {
 
-  Instructions:
-  ${prompt}`;
+  const userMessage = new Message(role.user, [part.text(prompt)]);
+  const history: Message[] = [
+    new Message(role.system, [part.text(fileOperationSystemPrompt)]),
+    userMessage,
+  ];
 
-  const {stream} = await ai.generate({
-    prompt: fullPrompt,
-    tools: fileOperationTools,
-    output: {
-      format: 'json',
-      schema: z.object({
-        summary: z.string(),
-      }),
-    },
-    stream: true,
-  });
+  const processStream = async function* () {
+    const response = await generate({
+      model: ai.model,
+      history: history,
+      tools: fileOperationTools,
+      config: {
+        temperature: 0.2,
+        maxOutputTokens: 8192,
+      },
+      output: {
+        format: 'json',
+        schema: z.object({
+          summary: z.string(),
+        }),
+      },
+      stream: true,
+    });
 
-  const encoder = new TextEncoder();
-  const transformStream = new ReadableStream({
-    async start(controller) {
-      for await (const chunk of stream) {
-        controller.enqueue(encoder.encode(JSON.stringify(chunk) + '\n'));
-        
-        if (chunk.toolRequest) {
-          const toolResult = await executeTool(
-            chunk.toolRequest.name,
-            chunk.toolRequest.input
-          );
 
-          // Stream the tool call details to the client UI
-          controller.enqueue(
-            encoder.encode(
-              JSON.stringify({
-                tool_code: chunk.toolRequest.name,
-                tool_input: chunk.toolRequest.input,
-              }) + '\n'
-            )
-          );
-
-          // Send the tool's output back to the model
-          const toolResponseChunk = {
-            toolResponse: {
-              ...chunk.toolRequest,
-              output: toolResult.output,
-            },
-          };
-          controller.enqueue(encoder.encode(JSON.stringify(toolResponseChunk) + '\n'));
-        }
+    for await (const chunk of response.stream) {
+      if (chunk.text) {
+        yield JSON.stringify({text: chunk.text}) + '\n';
       }
-      controller.close();
+      
+      if(chunk.toolRequest) {
+          yield JSON.stringify({
+            tool_code: chunk.toolRequest.name,
+            tool_input: chunk.toolRequest.input,
+          }) + '\n';
+
+          const toolResult = await executeTool(chunk.toolRequest.name, chunk.toolRequest.input);
+          
+          // Send the tool's output back to the model and continue generation
+          const toolResponseStream = await response.send(part.toolResponse(toolResult.output, { name: chunk.toolRequest.name, ref: chunk.toolRequest.ref}));
+          for await (const toolChunk of toolResponseStream) {
+            if (toolChunk.text) {
+                yield JSON.stringify({text: toolChunk.text}) + '\n';
+            }
+          }
+      }
+    }
+  };
+
+
+  const iterator = processStream();
+  const readableStream = new ReadableStream({
+    async pull(controller) {
+      const { value, done } = await iterator.next();
+      if (done) {
+        controller.close();
+      } else {
+        controller.enqueue(new TextEncoder().encode(value));
+      }
     },
   });
 
-  return transformStream;
+  return new Response(readableStream, {
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+    },
+  });
 }
