@@ -5,7 +5,7 @@ import {
   fileOperationSystemPrompt,
   fileOperationTools,
 } from '@/ai/flows/perform-file-operations';
-import {Stream, streamToGenerator} from 'genkit';
+import {streamToGenerator} from 'genkit';
 import { z } from 'zod';
 
 export async function continueConversation(
@@ -24,7 +24,7 @@ ${fileTreeJson}
 \`\`\`
 `;
 
-  const stream = await ai.generateStream({
+  const llmStream = await ai.generateStream({
     prompt: fullPrompt,
     tools: fileOperationTools,
     output: {
@@ -35,29 +35,29 @@ ${fileTreeJson}
   });
 
   // We need to handle tool requests and send back responses.
-  const responseStream = new Stream(async (stream) => {
-    for await (const chunk of streamToGenerator(stream)) {
+  // This TransformStream intercepts the AI's stream.
+  const transformStream = new TransformStream({
+    async transform(chunk, controller) {
+      // Forward the original chunk to the client.
+      controller.enqueue(JSON.stringify(chunk));
+
       if (chunk.toolRequest) {
-        // IMPORTANT: Let the model know we are "handling" the tool request.
-        // The actual tool execution happens in the environment, not here.
-        // We just need to send back an empty response to acknowledge the request.
-        stream.write({
+        // If the AI wants to use a tool, we send back a placeholder response
+        // to let it know the tool call is being handled by the environment.
+        const toolResponse = {
           toolResponse: {
             id: chunk.toolRequest.id,
             output: 'Tool call handled by environment.',
           },
-        });
-        // Also stream a text representation to the client UI.
-        stream.write({
-          text: `Calling tool: \`${
-            chunk.toolRequest.name
-          }\` with input: \`${JSON.stringify(chunk.toolRequest.input)}\`\n`,
-        });
-      } else {
-        stream.write(chunk);
+        };
+        // This response goes back to the AI model, not directly to the client.
+        // The framework handles this routing. Here we just need to produce it.
+        controller.enqueue(JSON.stringify(toolResponse));
       }
-    }
+    },
   });
 
-  return responseStream.pipe(stream);
+  // Pipe the AI's output through our transform logic.
+  // The 'readable' side of the transformStream is what we return to the client.
+  return llmStream.pipeThrough(transformStream);
 }
